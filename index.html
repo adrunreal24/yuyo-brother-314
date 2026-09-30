@@ -1,0 +1,2208 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sistema de Control Interno & Cultivo - Yuyo Brother 314</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Chart.js para estadísticas -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+    body { font-family: 'Inter', sans-serif; }
+    .tab-active { border-bottom: 3px solid #059669; color: #059669; font-weight: 600; }
+    .tab-grow-active { border-bottom: 3px solid #15803d; color: #15803d; font-weight: 700; }
+    body.role-viewer .admin-only,
+    body.role-viewer #importBtn { display: none !important; }
+    ::-webkit-scrollbar { height: 6px; width: 6px; }
+    ::-webkit-scrollbar-track { background: #f1f5f9; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col antialiased">
+
+  <!-- PANTALLA DE LOGIN -->
+  <div id="loginScreen" class="fixed inset-0 bg-emerald-950 flex items-center justify-center p-4 z-[100]">
+    <div class="bg-white rounded-xl shadow-2xl max-w-sm w-full p-6 sm:p-8">
+      <div class="flex flex-col items-center mb-6">
+        <div class="bg-emerald-700 p-3 rounded-lg text-emerald-100 mb-3">
+          <i data-lucide="leaf" class="w-7 h-7"></i>
+        </div>
+        <h1 class="font-bold text-lg text-slate-800">Yuyo Brother 314</h1>
+        <p class="text-xs text-slate-500 mt-1 text-center">Acceso exclusivo para socios autorizados</p>
+      </div>
+      <form id="loginForm" class="space-y-3">
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Email</label>
+          <input type="email" id="loginEmail" required autocomplete="username" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none">
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Contraseña</label>
+          <input type="password" id="loginPassword" required autocomplete="current-password" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none">
+        </div>
+        <p id="loginError" class="text-xs text-red-600 hidden"></p>
+        <button type="submit" id="loginSubmitBtn" class="w-full bg-emerald-700 hover:bg-emerald-800 text-white font-medium text-sm py-2.5 rounded-lg shadow-sm transition">Iniciar Sesión</button>
+      </form>
+      <p class="text-[11px] text-slate-400 mt-4 text-center">¿No tenés acceso? Pedile a un administrador del club que te cree una cuenta.</p>
+    </div>
+  </div>
+
+  <!-- CONTENIDO DE LA APP (oculto hasta confirmar sesión iniciada) -->
+  <div id="appRoot" class="hidden flex-col min-h-screen w-full">
+
+  <!-- ENCABEZADO PRINCIPAL -->
+  <header class="bg-emerald-900 text-white shadow-lg sticky top-0 z-50">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+      <div class="flex items-center space-x-3">
+        <div class="bg-emerald-700 p-2 rounded-lg text-emerald-200">
+          <i data-lucide="leaf" class="w-6 h-6"></i>
+        </div>
+        <div>
+          <h1 class="font-bold text-base sm:text-lg leading-tight">Yuyo Brother 314</h1>
+          <p class="text-[10px] sm:text-xs text-emerald-300 font-medium mt-0.5">Control Interno de Entregas, Socios & Cultivo</p>
+        </div>
+      </div>
+      <div class="flex items-center space-x-1 sm:space-x-2">
+        <span id="syncStatus" class="flex items-center space-x-1 text-[10px] sm:text-xs text-emerald-300 mr-1">
+          <i data-lucide="loader-2" class="w-3 h-3 animate-spin"></i>
+          <span class="hidden sm:inline">Conectando...</span>
+        </span>
+        <button id="exportBtn" onclick="exportDataJSON()" title="Respaldar Datos" class="bg-emerald-800 hover:bg-emerald-700 text-emerald-100 text-xs px-2.5 sm:px-3 py-2 rounded-lg font-medium flex items-center space-x-1.5 transition">
+          <i data-lucide="download" class="w-4 h-4"></i>
+          <span class="hidden md:inline">Respaldar</span>
+        </button>
+        <button id="importBtn" onclick="document.getElementById('importInput').click()" title="Restaurar Respaldo" class="bg-emerald-800 hover:bg-emerald-700 text-emerald-100 text-xs px-2.5 sm:px-3 py-2 rounded-lg font-medium flex items-center space-x-1.5 transition">
+          <i data-lucide="upload" class="w-4 h-4"></i>
+          <span class="hidden md:inline">Restaurar</span>
+        </button>
+        <input type="file" id="importInput" class="hidden" accept=".json" onchange="importDataJSON(event)">
+        <button onclick="logoutUser()" title="Cerrar Sesión" class="bg-emerald-800 hover:bg-red-800 text-emerald-100 text-xs px-2.5 sm:px-3 py-2 rounded-lg font-medium flex items-center space-x-1.5 transition">
+          <i data-lucide="log-out" class="w-4 h-4"></i>
+          <span class="hidden md:inline" id="userEmailLabel"></span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- NAVEGACIÓN PRINCIPAL RESPONSIVA -->
+  <nav class="bg-white border-b border-slate-200 shadow-sm sticky top-16 z-40">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex justify-between overflow-x-auto no-scrollbar">
+      <div class="flex space-x-4 sm:space-x-8 shrink-0">
+        <button onclick="switchTab('homeTab')" id="btn-homeTab" class="py-3 sm:py-4 text-xs sm:text-sm font-medium text-slate-500 hover:text-emerald-700 flex items-center space-x-1.5 sm:space-x-2 tab-active transition whitespace-nowrap">
+          <i data-lucide="layout-dashboard" class="w-4 h-4"></i>
+          <span>Inicio</span>
+        </button>
+        <button onclick="switchTab('deliveriesTab')" id="btn-deliveriesTab" class="py-3 sm:py-4 text-xs sm:text-sm font-medium text-slate-500 hover:text-emerald-700 flex items-center space-x-1.5 sm:space-x-2 transition whitespace-nowrap">
+          <i data-lucide="calendar" class="w-4 h-4"></i>
+          <span>Historial Retiros</span>
+        </button>
+        <button onclick="switchTab('membersTab')" id="btn-membersTab" class="py-3 sm:py-4 text-xs sm:text-sm font-medium text-slate-500 hover:text-emerald-700 flex items-center space-x-1.5 sm:space-x-2 transition whitespace-nowrap">
+          <i data-lucide="users" class="w-4 h-4"></i>
+          <span>Socios</span>
+        </button>
+        <button onclick="switchTab('statsTab')" id="btn-statsTab" class="py-3 sm:py-4 text-xs sm:text-sm font-medium text-slate-500 hover:text-emerald-700 flex items-center space-x-1.5 sm:space-x-2 transition whitespace-nowrap">
+          <i data-lucide="bar-chart-3" class="w-4 h-4"></i>
+          <span>Estadísticas</span>
+        </button>
+      </div>
+      <!-- PESTAÑA CULTIVO -->
+      <div class="flex shrink-0 pl-4 border-l border-slate-100 ml-2">
+        <button onclick="switchTab('growTab')" id="btn-growTab" class="py-3 sm:py-4 text-xs sm:text-sm font-bold text-green-700 hover:text-green-900 flex items-center space-x-1.5 sm:space-x-2 transition whitespace-nowrap">
+          <i data-lucide="sprout" class="w-4 h-4 text-green-600"></i>
+          <span>CULTIVO & GENÉTICAS</span>
+        </button>
+      </div>
+    </div>
+  </nav>
+
+  <!-- CONTENIDO PRINCIPAL -->
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 flex-grow w-full">
+
+    <!-- KPI CARDS GENERALES -->
+    <div id="officialKPIs" class="hidden grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5 mb-6 sm:mb-8">
+      <div class="bg-white p-4 sm:p-5 rounded-xl border border-slate-200 shadow-sm flex items-center justify-between">
+        <div>
+          <p class="text-[10px] sm:text-xs font-semibold uppercase text-slate-400 tracking-wider">Dispensado</p>
+          <p id="kpi-total-grams" class="text-xl sm:text-2xl font-bold text-emerald-700 mt-0.5 sm:mt-1">0 g</p>
+        </div>
+        <div class="p-2.5 sm:p-3 bg-emerald-50 rounded-lg text-emerald-600 shrink-0">
+          <i data-lucide="scale" class="w-5 h-5 sm:w-6 sm:h-6"></i>
+        </div>
+      </div>
+      <div class="bg-white p-4 sm:p-5 rounded-xl border border-slate-200 shadow-sm flex items-center justify-between">
+        <div>
+          <p class="text-[10px] sm:text-xs font-semibold uppercase text-slate-400 tracking-wider">Retiros</p>
+          <p id="kpi-total-deliveries" class="text-xl sm:text-2xl font-bold text-slate-800 mt-0.5 sm:mt-1">0</p>
+        </div>
+        <div class="p-2.5 sm:p-3 bg-blue-50 rounded-lg text-blue-600 shrink-0">
+          <i data-lucide="package-check" class="w-5 h-5 sm:w-6 sm:h-6"></i>
+        </div>
+      </div>
+      <div class="bg-white p-4 sm:p-5 rounded-xl border border-slate-200 shadow-sm flex items-center justify-between">
+        <div>
+          <p class="text-[10px] sm:text-xs font-semibold uppercase text-slate-400 tracking-wider">Socios Activos</p>
+          <p id="kpi-active-members" class="text-xl sm:text-2xl font-bold text-slate-800 mt-0.5 sm:mt-1">0</p>
+        </div>
+        <div class="p-2.5 sm:p-3 bg-indigo-50 rounded-lg text-indigo-600 shrink-0">
+          <i data-lucide="user-check" class="w-5 h-5 sm:w-6 sm:h-6"></i>
+        </div>
+      </div>
+      <div class="bg-white p-4 sm:p-5 rounded-xl border border-slate-200 shadow-sm flex items-center justify-between">
+        <div>
+          <p class="text-[10px] sm:text-xs font-semibold uppercase text-slate-400 tracking-wider">Promedio/Retiro</p>
+          <p id="kpi-avg-grams" class="text-xl sm:text-2xl font-bold text-amber-600 mt-0.5 sm:mt-1">0 g</p>
+        </div>
+        <div class="p-2.5 sm:p-3 bg-amber-50 rounded-lg text-amber-600 shrink-0">
+          <i data-lucide="pie-chart" class="w-5 h-5 sm:w-6 sm:h-6"></i>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB INICIO: DASHBOARD GENERAL -->
+    <section id="homeTab" class="tab-content space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+
+        <!-- STOCK -->
+        <div id="home-stock-card" class="bg-white p-5 rounded-xl border border-teal-200 shadow-sm">
+          <div class="flex items-center justify-between mb-2">
+            <h3 class="font-bold text-teal-900 text-sm flex items-center space-x-2"><i data-lucide="package" class="w-4 h-4"></i><span>Stock Disponible (Real)</span></h3>
+            <button onclick="switchTab('growTab')" class="text-[11px] text-teal-700 hover:underline font-semibold">Ver Cultivo →</button>
+          </div>
+          <p id="home-stock-value" class="text-3xl font-bold text-teal-800">0 g</p>
+          <p id="home-stock-msg" class="text-xs text-slate-500 mt-1"></p>
+        </div>
+
+        <!-- LOTES -->
+        <div class="bg-white p-5 rounded-xl border border-green-200 shadow-sm">
+          <div class="flex items-center justify-between mb-2">
+            <h3 class="font-bold text-green-900 text-sm flex items-center space-x-2"><i data-lucide="sprout" class="w-4 h-4"></i><span>Lotes de Cultivo</span></h3>
+            <button onclick="switchTab('growTab')" class="text-[11px] text-green-700 hover:underline font-semibold">Ver Cultivo →</button>
+          </div>
+          <p id="home-lots-value" class="text-3xl font-bold text-green-800">0 lotes activos</p>
+          <p id="home-lots-breakdown" class="text-xs text-slate-500 mt-1"></p>
+        </div>
+
+        <!-- CUPO IRCCA -->
+        <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+          <div class="flex items-center justify-between mb-2">
+            <h3 class="font-bold text-slate-800 text-sm flex items-center space-x-2"><i data-lucide="shield-alert" class="w-4 h-4 text-amber-500"></i><span>Socios cerca del cupo IRCCA</span></h3>
+            <button onclick="switchTab('membersTab')" class="text-[11px] text-emerald-700 hover:underline font-semibold">Ver Socios →</button>
+          </div>
+          <div id="home-quota-list" class="space-y-1.5 mt-2"></div>
+        </div>
+
+        <!-- PENDIENTES DE APROBACIÓN -->
+        <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+          <div class="flex items-center justify-between mb-2">
+            <h3 class="font-bold text-slate-800 text-sm flex items-center space-x-2"><i data-lucide="user-clock" class="w-4 h-4 text-amber-500"></i><span>Pendientes de Aprobación</span></h3>
+            <button onclick="switchTab('membersTab')" class="text-[11px] text-emerald-700 hover:underline font-semibold">Ver Socios →</button>
+          </div>
+          <div id="home-pending-list" class="space-y-1.5 mt-2"></div>
+        </div>
+
+      </div>
+
+      <!-- ÚLTIMOS RETIROS -->
+      <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="p-4 bg-slate-800 text-white font-bold text-sm flex items-center justify-between">
+          <span class="flex items-center space-x-2"><i data-lucide="history" class="w-4 h-4"></i><span>Últimos Retiros</span></span>
+          <button onclick="switchTab('deliveriesTab')" class="text-[11px] text-slate-200 hover:underline font-semibold">Ver todo →</button>
+        </div>
+        <div id="home-recent-deliveries" class="divide-y divide-slate-100 text-sm"></div>
+      </div>
+    </section>
+
+    <!-- TAB 1: RETIROS -->
+    <section id="deliveriesTab" class="tab-content hidden space-y-6">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+        <button onclick="openDeliveryModal()" class="admin-only w-full sm:w-auto bg-emerald-600 hover:bg-emerald-700 text-white font-medium text-sm px-4 py-2.5 rounded-lg shadow-sm flex items-center justify-center space-x-2 transition">
+          <i data-lucide="plus-circle" class="w-4 h-4"></i>
+          <span>Registrar Nuevo Retiro Oficial</span>
+        </button>
+        <div class="relative w-full sm:w-72">
+          <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-3"></i>
+          <input type="text" id="searchDelivery" onkeyup="renderDeliveries()" placeholder="Buscar por fecha o socio..." class="w-full pl-9 pr-4 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
+        </div>
+      </div>
+      <div id="deliveriesContainer" class="space-y-4"></div>
+    </section>
+
+    <!-- TAB 2: SOCIOS -->
+    <section id="membersTab" class="tab-content hidden space-y-6">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+        <button onclick="openMemberModal()" class="admin-only w-full sm:w-auto bg-emerald-600 hover:bg-emerald-700 text-white font-medium text-sm px-4 py-2.5 rounded-lg shadow-sm flex items-center justify-center space-x-2 transition">
+          <i data-lucide="user-plus" class="w-4 h-4"></i>
+          <span>Agregar Nuevo Socio</span>
+        </button>
+        <div class="flex items-center gap-3 w-full sm:w-auto">
+          <button onclick="toggleCedulaVisibility()" id="toggleCedulaBtn" class="flex items-center space-x-1.5 text-xs text-slate-500 hover:text-slate-700 border border-slate-300 rounded-lg px-3 py-2 shrink-0">
+            <i data-lucide="eye-off" class="w-3.5 h-3.5"></i><span>Mostrar cédulas</span>
+          </button>
+          <div class="relative w-full sm:w-72">
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-3"></i>
+            <input type="text" id="searchMember" onkeyup="renderMembers()" placeholder="Buscar socio o rol..." class="w-full pl-9 pr-4 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
+          </div>
+        </div>
+      </div>
+      <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse min-w-[700px]">
+            <thead>
+              <tr class="bg-slate-50 border-b border-slate-200 text-xs text-slate-500 uppercase tracking-wider font-semibold">
+                <th class="py-3.5 px-4">Nombre Completo</th>
+                <th class="py-3.5 px-4 cedula-col hidden">Cédula</th>
+                <th class="py-3.5 px-4">Estado</th>
+                <th class="py-3.5 px-4">Fecha Inserción</th>
+                <th class="py-3.5 px-4 text-center">Fundador</th>
+                <th class="py-3.5 px-4">Cargo / Comisión</th>
+                <th class="py-3.5 px-4 text-center">Histórico Retirado</th>
+                <th class="py-3.5 px-4 text-right">Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="membersTableBody" class="divide-y divide-slate-100 text-sm"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: ESTADÍSTICAS -->
+    <section id="statsTab" class="tab-content hidden space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div class="bg-white p-4 sm:p-6 rounded-xl border border-slate-200 shadow-sm">
+          <h3 class="font-bold text-slate-800 mb-4 flex items-center space-x-2 text-sm sm:text-base">
+            <i data-lucide="trending-up" class="w-5 h-5 text-emerald-600 shrink-0"></i>
+            <span>Dispensación por Fecha (Gramos)</span>
+          </h3>
+          <div class="h-64 sm:h-72"><canvas id="chartGramsByDate"></canvas></div>
+        </div>
+        <div class="bg-white p-4 sm:p-6 rounded-xl border border-slate-200 shadow-sm">
+          <h3 class="font-bold text-slate-800 mb-4 flex items-center space-x-2 text-sm sm:text-base">
+            <i data-lucide="users" class="w-5 h-5 text-emerald-600 shrink-0"></i>
+            <span>Top 5 Socios con Mayor Volumen</span>
+          </h3>
+          <div class="h-64 sm:h-72 flex justify-center"><canvas id="chartTopMembers"></canvas></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: CULTIVO Y GENÉTICAS -->
+    <section id="growTab" class="tab-content hidden space-y-6">
+      <!-- KPIs CULTIVO -->
+      <div class="grid grid-cols-1 sm:grid-cols-4 gap-4">
+        <div class="bg-green-50 p-4 sm:p-5 rounded-xl border border-green-200 shadow-sm flex items-center justify-between">
+          <div>
+            <p class="text-xs font-semibold uppercase text-green-700 tracking-wider">Total Plantas</p>
+            <p id="kpi-grow-total-plants" class="text-xl sm:text-2xl font-bold text-green-800 mt-1">0 plantas</p>
+          </div>
+          <div class="p-3 bg-green-100 rounded-lg text-green-700"><i data-lucide="sprout" class="w-6 h-6"></i></div>
+        </div>
+        <div class="bg-emerald-50 p-4 sm:p-5 rounded-xl border border-emerald-200 shadow-sm flex items-center justify-between">
+          <div>
+            <p class="text-xs font-semibold uppercase text-emerald-700 tracking-wider">Lotes Activos</p>
+            <p id="kpi-grow-active-lots" class="text-xl sm:text-2xl font-bold text-emerald-800 mt-1">0 lotes</p>
+          </div>
+          <div class="p-3 bg-emerald-100 rounded-lg text-emerald-700"><i data-lucide="home" class="w-6 h-6"></i></div>
+        </div>
+        <div class="bg-lime-50 p-4 sm:p-5 rounded-xl border border-lime-200 shadow-sm flex items-center justify-between">
+          <div>
+            <p class="text-xs font-semibold uppercase text-lime-700 tracking-wider">Rendimiento Est. Total</p>
+            <p id="kpi-grow-est-yield" class="text-xl sm:text-2xl font-bold text-lime-800 mt-1">0 g</p>
+          </div>
+          <div class="p-3 bg-lime-100 rounded-lg text-lime-700"><i data-lucide="weight" class="w-6 h-6"></i></div>
+        </div>
+        <div id="kpi-stock-card" class="bg-teal-50 p-4 sm:p-5 rounded-xl border border-teal-200 shadow-sm flex items-center justify-between">
+          <div>
+            <p class="text-xs font-semibold uppercase text-teal-700 tracking-wider">Stock Disponible (Real)</p>
+            <p id="kpi-grow-stock" class="text-xl sm:text-2xl font-bold text-teal-800 mt-1">0 g</p>
+          </div>
+          <div class="p-3 bg-teal-100 rounded-lg text-teal-700"><i data-lucide="package" class="w-6 h-6"></i></div>
+        </div>
+      </div>
+
+      <div id="stockLowWarning" class="hidden bg-red-50 border-l-4 border-red-400 p-3 rounded-r-xl flex items-center space-x-2">
+        <i data-lucide="alert-triangle" class="w-4 h-4 text-red-600 shrink-0"></i>
+        <p class="text-xs text-red-800 font-medium">Stock bajo: queda poco producto real disponible para repartir. Puede convenir planificar una nueva cosecha.</p>
+      </div>
+
+      <!-- BOTONES DE CULTIVO -->
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-4 rounded-xl border border-green-200 shadow-sm">
+        <div class="flex flex-col sm:flex-row gap-2">
+          <button onclick="openPlantModal()" class="admin-only bg-green-700 hover:bg-green-800 text-white font-medium text-sm px-4 py-2.5 rounded-lg shadow-sm flex items-center justify-center space-x-2 transition">
+            <i data-lucide="plus-circle" class="w-4 h-4"></i>
+            <span>Registrar Lote de Plantas</span>
+          </button>
+          <button onclick="openGeneticsModal()" class="admin-only bg-emerald-800 hover:bg-emerald-900 text-white font-medium text-sm px-4 py-2.5 rounded-lg shadow-sm flex items-center justify-center space-x-2 transition">
+            <i data-lucide="book-open" class="w-4 h-4"></i>
+            <span>Añadir Genética a la Biblioteca</span>
+          </button>
+        </div>
+        <div class="relative w-full sm:w-72">
+          <i data-lucide="search" class="w-4 h-4 text-green-600 absolute left-3 top-3"></i>
+          <input type="text" id="searchGrow" onkeyup="renderGrowLots()" placeholder="Buscar sala, genética o responsable..." class="w-full pl-9 pr-4 py-2 border border-green-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500 bg-green-50/20">
+        </div>
+      </div>
+
+      <!-- TABLA DE LOTES -->
+      <div class="bg-white rounded-xl border border-green-200 shadow-sm overflow-hidden">
+        <div class="p-4 bg-green-900 text-white font-bold text-sm flex items-center justify-between">
+          <span class="flex items-center space-x-2">
+            <i data-lucide="rows" class="w-4 h-4 text-green-300"></i>
+            <span>Salas y Lotes de Plantas en Curso</span>
+          </span>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse min-w-[900px]">
+            <thead>
+              <tr class="bg-green-50/80 border-b border-green-200 text-xs text-green-900 uppercase tracking-wider font-semibold">
+                <th class="py-3.5 px-4">Genética</th>
+                <th class="py-3.5 px-4 text-center">Plantas</th>
+                <th class="py-3.5 px-4">Fase</th>
+                <th class="py-3.5 px-4">Fecha Siembra</th>
+                <th class="py-3.5 px-4">Sala / Contenido</th>
+                <th class="py-3.5 px-4">Responsable</th>
+                <th class="py-3.5 px-4 text-right">Rend. Est. / Real</th>
+                <th class="py-3.5 px-4 text-right">Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="growTableBody" class="divide-y divide-green-100 text-sm"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- HISTORIAL DE COSECHAS -->
+      <div class="bg-white rounded-xl border border-teal-200 shadow-sm overflow-hidden">
+        <div class="p-4 bg-teal-900 text-white font-bold text-sm flex items-center justify-between">
+          <span class="flex items-center space-x-2"><i data-lucide="package-check" class="w-4 h-4 text-teal-300"></i><span>Historial de Cosechas (Stock)</span></span>
+          <button onclick="openHarvestModal()" class="admin-only bg-teal-700 hover:bg-teal-600 text-white text-xs font-medium px-3 py-1.5 rounded-lg shadow-sm flex items-center space-x-1.5">
+            <i data-lucide="plus-circle" class="w-3.5 h-3.5"></i><span>Agregar Cosecha</span>
+          </button>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse min-w-[650px]">
+            <thead>
+              <tr class="bg-teal-50/80 border-b border-teal-200 text-xs text-teal-900 uppercase tracking-wider font-semibold">
+                <th class="py-3.5 px-4">Fecha Cosecha</th>
+                <th class="py-3.5 px-4">Genética</th>
+                <th class="py-3.5 px-4 text-right">Gramos Cosechados</th>
+                <th class="py-3.5 px-4">Notas</th>
+                <th class="py-3.5 px-4 text-right">Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="harvestsTableBody" class="divide-y divide-teal-100 text-sm"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- DURACIÓN DEL STOCK Y PLANIFICACIÓN DE RACIONAMIENTO -->
+      <div class="space-y-4">
+        <div class="bg-amber-50 border-l-4 border-amber-400 rounded-r-xl p-4 flex items-start gap-3">
+          <i data-lucide="warehouse" class="w-5 h-5 text-amber-600 shrink-0 mt-0.5"></i>
+          <p class="text-sm text-amber-800">Stock disponible según las cosechas registradas menos lo ya distribuido, y cuánto durará al ritmo actual de retiros.</p>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+            <p class="text-xs font-semibold uppercase text-slate-400 tracking-wider">Stock Actual</p>
+            <p id="stockDuration-currentStock" class="text-2xl font-bold mt-1 text-slate-800">0 g</p>
+          </div>
+          <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+            <p class="text-xs font-semibold uppercase text-slate-400 tracking-wider">Consumo Promedio Diario</p>
+            <p id="stockDuration-avgConsumption" class="text-2xl font-bold mt-1 text-slate-800">— g/día</p>
+            <p class="text-xs text-slate-400 mt-1">Basado en los últimos 30 días</p>
+          </div>
+          <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+            <p class="text-xs font-semibold uppercase text-slate-400 tracking-wider">Duración Estimada al Ritmo Actual</p>
+            <p id="stockDuration-estimatedDays" class="text-2xl font-bold mt-1 text-slate-800">— días</p>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-5">
+          <h4 class="font-bold text-slate-800 flex items-center gap-2 mb-4">
+            <i data-lucide="calculator" class="w-5 h-5 text-amber-600"></i>
+            <span>Planificador: hacer que el stock dure X días</span>
+          </h4>
+          <label class="block text-xs font-semibold text-slate-500 uppercase mb-1.5">¿Cuántos días querés que dure?</label>
+          <div class="flex flex-wrap items-center gap-3">
+            <input type="number" id="stockDuration-targetDays" min="1" placeholder="Ej. 60" class="w-40 px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-amber-500">
+            <button onclick="calcularPlanRacionamiento()" class="bg-amber-600 hover:bg-amber-700 text-white text-sm font-semibold px-5 py-2.5 rounded-lg shadow-sm">Calcular</button>
+          </div>
+          <div id="stockDuration-planResult" class="mt-4 hidden"></div>
+        </div>
+      </div>
+
+      <!-- BIBLIOTECA DE GENÉTICAS CON EDICIÓN INTERACTIVA -->
+      <div class="bg-white rounded-xl border border-green-200 shadow-sm p-5 space-y-4">
+        <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+          <h3 class="font-bold text-green-900 text-base flex items-center space-x-2">
+            <i data-lucide="book-marked" class="w-5 h-5 text-green-700"></i>
+            <span>Biblioteca de Genéticas / Cepa-Pedia del Club</span>
+          </h3>
+          <span class="text-xs text-slate-500 font-medium">Auto-extraído vía CannaConnection / SeedFinder</span>
+        </div>
+        <div id="geneticsLibraryGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- MODAL: REGISTRAR LOTE -->
+  <div id="plantModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4 z-50 hidden overflow-y-auto">
+    <div class="bg-white rounded-xl shadow-2xl max-w-lg w-full overflow-hidden border-2 border-green-600 my-auto">
+      <div class="bg-green-800 px-6 py-4 text-white flex justify-between items-center">
+        <h3 class="font-bold flex items-center space-x-2 text-sm sm:text-base"><i data-lucide="sprout" class="w-5 h-5"></i><span id="plantModalTitle">Registrar Lote de Plantas</span></h3>
+        <button onclick="closePlantModal()" class="text-green-200 hover:text-white p-1"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <form onsubmit="savePlantLot(event)" class="p-5 sm:p-6 space-y-4">
+        <input type="hidden" id="lotEditId">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-semibold text-green-900 uppercase mb-1">Genética</label>
+            <input type="text" id="inputPlantGenetics" required placeholder="Ej. Gorilla Glue" class="w-full px-3 py-2 border border-green-300 rounded-lg text-sm bg-green-50/30">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-green-900 uppercase mb-1">Cantidad Plantas</label>
+            <input type="number" id="inputPlantCount" min="1" required placeholder="Ej. 12" class="w-full px-3 py-2 border border-green-300 rounded-lg text-sm font-bold text-green-900 bg-green-50/30">
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-semibold text-green-900 uppercase mb-1">Fase</label>
+            <select id="inputPlantPhase" required class="w-full px-3 py-2 border border-green-300 rounded-lg text-sm bg-green-50/30">
+              <option value="Germinación / Plantín">Germinación / Plantín</option>
+              <option value="Vegetativo">Vegetativo</option>
+              <option value="Floración">Floración</option>
+              <option value="Secado / Curado">Secado / Curado</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-green-900 uppercase mb-1">Fecha Siembra</label>
+            <input type="date" id="inputPlantSowDate" required class="w-full px-3 py-2 border border-green-300 rounded-lg text-sm bg-green-50/30">
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-green-900 uppercase mb-1">Sala & Equipamiento</label>
+          <input type="text" id="inputPlantRoomDesc" required placeholder="Ej. Sala A - Carpa 1" class="w-full px-3 py-2 border border-green-300 rounded-lg text-sm bg-green-50/30">
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-green-900 uppercase mb-1">Sustrato Utilizado</label>
+          <p class="text-[11px] text-slate-500 mb-2">Producto y cantidad de cada componente (tierra, perlita, humus, fertilizantes, etc.) usado para preparar el sustrato de este lote.</p>
+          <div id="substrateRows" class="space-y-2"></div>
+          <button type="button" onclick="addSubstrateRow()" class="mt-2 text-xs font-semibold text-green-700 hover:text-green-900 flex items-center space-x-1">
+            <i data-lucide="plus-circle" class="w-3.5 h-3.5"></i><span>Agregar producto</span>
+          </button>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-semibold text-green-900 uppercase mb-1">Responsable</label>
+            <input type="text" id="inputPlantManager" required placeholder="Ej. Juan Pérez" class="w-full px-3 py-2 border border-green-300 rounded-lg text-sm bg-green-50/30">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-green-900 uppercase mb-1">Est. (g/planta)</label>
+            <input type="number" id="inputPlantEstYield" min="0" required placeholder="Ej. 45" class="w-full px-3 py-2 border border-green-300 rounded-lg text-sm bg-green-50/30">
+          </div>
+        </div>
+        <div class="pt-4 flex justify-end space-x-2">
+          <button type="button" onclick="closePlantModal()" class="px-4 py-2 border border-slate-300 rounded-lg text-slate-600 text-sm">Cancelar</button>
+          <button type="submit" class="px-4 py-2 bg-green-700 text-white rounded-lg text-sm hover:bg-green-800">Guardar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: REGISTRAR COSECHA REAL -->
+  <div id="harvestModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4 z-50 hidden overflow-y-auto">
+    <div class="bg-white rounded-xl shadow-2xl max-w-md w-full overflow-hidden border-2 border-teal-600 my-auto">
+      <div class="bg-teal-800 px-6 py-4 text-white flex justify-between items-center">
+        <h3 class="font-bold flex items-center space-x-2 text-sm">
+          <i data-lucide="package-check" class="w-5 h-5"></i>
+          <span>Registrar Cosecha Real</span>
+        </h3>
+        <button onclick="closeHarvestModal()"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <form onsubmit="saveHarvest(event)" class="p-6 space-y-4">
+        <input type="hidden" id="harvestEditId">
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Lote de Origen</label>
+          <select id="inputHarvestLot" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+            <option value="">Otro / No especificado</option>
+          </select>
+        </div>
+        <div class="grid grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Fecha de Cosecha</label>
+            <input type="date" id="inputHarvestDate" required class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Gramos Cosechados (Real)</label>
+            <input type="number" id="inputHarvestGrams" min="1" required placeholder="Ej. 620" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Notas (opcional)</label>
+          <input type="text" id="inputHarvestNotes" placeholder="Ej. Se secó 12 días antes de curar" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+        </div>
+        <p class="text-xs text-slate-400">Si elegís un lote, éste pasa a fase "Secado / Curado". Los gramos siempre se suman (o corrigen) en el stock disponible real del club.</p>
+        <div class="pt-2 flex justify-end space-x-2">
+          <button type="button" onclick="closeHarvestModal()" class="px-4 py-2 border border-slate-300 rounded-lg text-slate-600 text-sm">Cancelar</button>
+          <button type="submit" class="px-4 py-2 bg-teal-700 text-white rounded-lg text-sm hover:bg-teal-800">Guardar Cosecha</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: BÚSQUEDA Y REGISTRO DE GENÉTICA -->
+  <div id="geneticsModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4 z-50 hidden overflow-y-auto">
+    <div class="bg-white rounded-xl shadow-2xl max-w-md w-full overflow-hidden border-2 border-emerald-700 my-auto">
+      <div class="bg-emerald-900 px-6 py-4 text-white flex justify-between items-center">
+        <h3 class="font-bold flex items-center space-x-2 text-sm sm:text-base"><i data-lucide="book-open" class="w-5 h-5"></i><span id="geneticsModalTitle">Añadir Ficha Técnica</span></h3>
+        <button onclick="closeGeneticsModal()" class="text-emerald-200 hover:text-white p-1"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <form onsubmit="saveGeneticsBook(event)" class="p-5 sm:p-6 space-y-4">
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Nombre de la Genética</label>
+          <input type="text" id="inputGenName" required placeholder="Ej. Animal Cookies, 1024, Amnesia Haze" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-emerald-500">
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Dominancia</label>
+            <select id="inputGenDominance" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+              <option value="Sativa Dominante">Sativa Dominante</option>
+              <option value="Indica Dominante">Indica Dominante</option>
+              <option value="Híbrido 50/50">Híbrido 50/50</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Días Floración</label>
+            <input type="text" id="inputGenFloweringDays" placeholder="Ej. 60-65 días" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Observaciones / Guía Nutricional</label>
+          <textarea id="inputGenNotes" rows="3" placeholder="Se completará automáticamente si existe en CannaConnection o SeedFinder, o podés ingresarlo manualmente." class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"></textarea>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Link CannaConnection</label>
+            <input type="text" id="inputGenUrlCC" placeholder="Se autocompleta si se encuentra" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Link SeedFinder</label>
+            <input type="text" id="inputGenUrlSF" placeholder="Se autocompleta si se encuentra" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+          </div>
+        </div>
+        <div id="geneticsFetchWarning" class="hidden text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 leading-relaxed"></div>
+        <div class="pt-4 flex justify-end space-x-2">
+          <button type="button" onclick="closeGeneticsModal()" class="px-4 py-2 border border-slate-300 rounded-lg text-slate-600 text-sm">Cancelar</button>
+          <button type="submit" id="btnSaveGenetics" class="px-4 py-2 bg-emerald-800 text-white rounded-lg text-sm hover:bg-emerald-900">Buscar / Guardar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: RETIRO -->
+  <div id="deliveryModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4 z-50 hidden overflow-y-auto">
+    <div class="bg-white rounded-xl shadow-2xl max-w-md w-full overflow-hidden my-auto">
+      <div class="bg-emerald-800 px-6 py-4 text-white flex justify-between items-center">
+        <h3 class="font-bold flex items-center space-x-2 text-sm sm:text-base"><i data-lucide="package-plus" class="w-5 h-5"></i><span>Registrar Retiro</span></h3>
+        <button onclick="closeDeliveryModal()" class="text-emerald-200 hover:text-white p-1"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <form onsubmit="saveDelivery(event)" class="p-5 sm:p-6 space-y-4">
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Fecha</label>
+          <input type="date" id="inputDeliveryDate" required onchange="checkCupoLive()" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Socio / Miembro</label>
+          <select id="inputDeliveryMember" required onchange="checkCupoLive()" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"></select>
+        </div>
+        <div id="cupoWarningBox" class="hidden text-xs rounded-lg px-3 py-2 leading-relaxed"></div>
+        <div class="grid grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Especie</label>
+            <select id="inputDeliverySpecies" required class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+              <option value="Indica">Indica</option>
+              <option value="Sativa">Sativa</option>
+              <option value="Híbrida">Híbrida</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Gramos</label>
+            <input type="number" id="inputDeliveryGrams" min="1" max="40" required placeholder="Ej. 20" oninput="checkCupoLive()" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+          </div>
+        </div>
+        <div class="pt-4 flex justify-end space-x-2">
+          <button type="button" onclick="closeDeliveryModal()" class="px-4 py-2 border border-slate-300 text-sm">Cancelar</button>
+          <button type="submit" class="px-4 py-2 bg-emerald-600 text-white rounded-lg text-sm hover:bg-emerald-700">Guardar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: SOCIO -->
+  <div id="memberModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4 z-50 hidden overflow-y-auto">
+    <div class="bg-white rounded-xl shadow-2xl max-w-md w-full overflow-hidden my-auto">
+      <div class="bg-emerald-800 px-6 py-4 text-white flex justify-between items-center">
+        <h3 class="font-bold flex items-center space-x-2 text-sm sm:text-base"><i data-lucide="user-plus" class="w-5 h-5"></i><span id="memberModalTitle">Agregar Nuevo Socio</span></h3>
+        <button onclick="closeMemberModal()" class="text-emerald-200 hover:text-white p-1"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <form onsubmit="saveMember(event)" class="p-5 sm:p-6 space-y-4">
+        <input type="hidden" id="memberEditId">
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Nombre Completo</label>
+          <input type="text" id="inputMemberName" required placeholder="Nombre y Apellido" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Cédula de Identidad</label>
+          <input type="text" id="inputMemberCedula" required placeholder="Ej. 4.123.456-7" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+        </div>
+        <div class="grid grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Estado</label>
+            <select id="inputMemberStatus" required class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+              <option value="Miembro Activo">Miembro Activo</option>
+              <option value="Pendiente de Aprobación">Pendiente de Aprobación</option>
+              <option value="Inactivo">Inactivo</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Fecha Registro</label>
+            <input type="text" id="inputMemberDate" placeholder="DD/MM/AAAA" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">¿Fundador?</label>
+            <select id="inputMemberFounder" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+              <option value="No">No</option>
+              <option value="Si">Sí</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Cargo / Rol</label>
+            <input type="text" id="inputMemberRole" placeholder="Ej. Secretario" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+          </div>
+        </div>
+        <div class="pt-4 flex justify-end space-x-2">
+          <button type="button" onclick="closeMemberModal()" class="px-4 py-2 border border-slate-300 text-sm">Cancelar</button>
+          <button type="submit" class="px-4 py-2 bg-emerald-600 text-white rounded-lg text-sm hover:bg-emerald-700">Guardar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+<script type="module">
+  // Importar el núcleo de Firebase, Firestore y Authentication
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+  import { getFirestore, doc, setDoc, getDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+  import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+
+  const firebaseConfig = {
+    apiKey: "AIzaSyCpb7A0mmgryehb1ln19-hN4BXAxUehgLY",
+    authDomain: "yuyo-brother-314.firebaseapp.com",
+    projectId: "yuyo-brother-314",
+    storageBucket: "yuyo-brother-314.firebasestorage.app",
+    messagingSenderId: "821095677035",
+    appId: "1:821095677035:web:44201bd47f10e75024052e"
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const db = getFirestore(app);
+  const auth = getAuth(app);
+
+  const clubDocRef = doc(db, "clubData", "yb314");
+
+  let currentUserRole = null;
+
+  const API_URL = "https://yb314-genetica-api.onrender.com/api/extraer-genetica";
+
+  const CUPO_ANUAL_GRAMOS = 480;
+  const RITMO_MENSUAL_REFERENCIA = 40;
+
+  const defaultMembers = [];
+  const defaultDeliveries = [];
+  const defaultPlantLots = [];
+
+  const defaultGeneticsBook = [
+    { id: "1", name: "Gorilla Glue #4", dominance: "Indica Dominante", floweringDays: "60 días", notes: "Excelente producción de resina. Requiere buena ventilación en floración avanzada.", url: "https://www.cannaconnection.com/es/variedades?show_char=g" },
+    { id: "2", name: "Amnesia Haze", dominance: "Sativa Dominante", floweringDays: "70 días", notes: "Estructura alta, responde muy bien a poda apical y SCROG.", url: "https://www.cannaconnection.com/es/variedades?show_char=a" },
+    { id: "3", name: "Animal Cookies", dominance: "Híbrido 50/50", floweringDays: "60-70 días", notes: "Sin observaciones registradas.", url: "https://www.cannaconnection.com/es/variedades?show_char=a" },
+    { id: "4", name: "24k Gold", dominance: "Indica Dominante", floweringDays: "60-70 días", notes: "Sin observaciones registradas.", url: "https://www.cannaconnection.com/es/variedades?show_char=0-9" }
+  ];
+
+  const defaultHarvests = [];
+
+  const STOCK_BAJO_UMBRAL = 200;
+
+  let members = defaultMembers;
+  let deliveries = defaultDeliveries;
+  let plantLots = defaultPlantLots;
+  let geneticsBook = defaultGeneticsBook;
+  let harvests = defaultHarvests;
+  let firebaseReady = false;
+
+  function setSyncStatus(state) {
+    const el = document.getElementById('syncStatus');
+    if (!el) return;
+    if (state === 'ok') {
+      el.innerHTML = '<i data-lucide="check-circle-2" class="w-3 h-3"></i><span class="hidden sm:inline">Sincronizado</span>';
+      el.className = 'flex items-center space-x-1 text-[10px] sm:text-xs text-emerald-300 mr-1';
+    } else if (state === 'error') {
+      el.innerHTML = '<i data-lucide="wifi-off" class="w-3 h-3"></i><span class="hidden sm:inline">Sin conexión</span>';
+      el.className = 'flex items-center space-x-1 text-[10px] sm:text-xs text-red-300 mr-1';
+    } else {
+      el.innerHTML = '<i data-lucide="loader-2" class="w-3 h-3 animate-spin"></i><span class="hidden sm:inline">Conectando...</span>';
+      el.className = 'flex items-center space-x-1 text-[10px] sm:text-xs text-emerald-300 mr-1';
+    }
+    lucide.createIcons();
+  }
+
+  // -------------------------------------------------------------
+  // UTILIDADES GENERALES
+  // -------------------------------------------------------------
+
+  // Escapa texto antes de insertarlo como HTML. Escapa también comillas
+  // (simples y dobles) para que sea seguro tanto en contenido como en
+  // atributos HTML (value="..." , data-...="...").
+  function escapeHtml(str) {
+    const div = document.createElement('div');
+    div.textContent = str == null ? '' : str;
+    return div.innerHTML
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  // Solo deja pasar URLs http:// o https://. Evita links "javascript:..."
+  function safeUrl(url) {
+    if (!url) return '';
+    return /^https?:\/\//i.test(String(url).trim()) ? url : '';
+  }
+
+  // Normaliza el texto de dominancia que devuelve el scraper (CannaConnection
+  // suele devolver "Híbrido", "Sativa", "Indica", "Híbrido 60% Sativa"…) a
+  // uno de los tres valores que existen en el <select> del modal. Así el
+  // campo nunca queda en blanco después de autocompletar.
+  function normalizarDominancia(tipoCrudo) {
+    const validas = ['Sativa Dominante', 'Indica Dominante', 'Híbrido 50/50'];
+    if (!tipoCrudo) return 'Híbrido 50/50';
+    const t = String(tipoCrudo).toLowerCase();
+    if (validas.includes(tipoCrudo)) return tipoCrudo;
+    if (t.includes('sativa') && !t.includes('indica')) return 'Sativa Dominante';
+    if (t.includes('indica') && !t.includes('sativa')) return 'Indica Dominante';
+    // Si menciona ambas o es híbrido puro
+    return 'Híbrido 50/50';
+  }
+
+  // Extrae el año (como number) desde un string de fecha guardado como
+  // "YYYY-MM-DD" sin usar new Date(), evitando el bug de zona horaria:
+  // new Date("2026-01-01") en Uruguay (UTC-3) devuelve 2025-12-31 21:00 local,
+  // así que .getFullYear() daría 2025 en vez de 2026. Comparando el string
+  // directamente, no hay ambigüedad.
+  function anioDeFecha(fechaStr) {
+    if (!fechaStr) return new Date().getFullYear();
+    if (typeof fechaStr === 'string' && /^\d{4}-\d{2}-\d{2}/.test(fechaStr)) {
+      return Number(fechaStr.slice(0, 4));
+    }
+    // Fallback para formatos viejos tipo "DD/MM/AAAA"
+    if (typeof fechaStr === 'string' && /^\d{1,2}\/\d{1,2}\/\d{4}$/.test(fechaStr)) {
+      return Number(fechaStr.split('/')[2]);
+    }
+    const d = new Date(fechaStr);
+    return isNaN(d) ? new Date().getFullYear() : d.getFullYear();
+  }
+
+  // -------------------------------------------------------------
+  // AUTENTICACIÓN Y ROLES
+  // -------------------------------------------------------------
+
+  let dataListenerStarted = false;
+
+  onAuthStateChanged(auth, async (user) => {
+    const loginScreen = document.getElementById('loginScreen');
+    const appRoot = document.getElementById('appRoot');
+
+    if (user) {
+      try {
+        const roleSnap = await getDoc(doc(db, "roles", user.uid));
+        currentUserRole = roleSnap.exists() ? (roleSnap.data().role || null) : null;
+      } catch (err) {
+        console.error("No se pudo leer el rol del usuario:", err);
+        currentUserRole = null;
+      }
+      console.log('[YB314] UID de esta sesión:', user.uid, '| Rol detectado en Firestore:', currentUserRole || '(sin rol asignado)');
+
+      loginScreen.classList.add('hidden');
+      appRoot.classList.remove('hidden');
+      appRoot.classList.add('flex');
+
+      const emailLabel = document.getElementById('userEmailLabel');
+      if (emailLabel) {
+        const roleTag = currentUserRole === 'admin' ? 'Admin' : (currentUserRole === 'socio' ? 'Socio (solo lectura)' : '⚠️ Sin rol asignado');
+        emailLabel.textContent = `${user.email} · ${roleTag}`;
+      }
+
+      applyRoleToUI();
+
+      if (!dataListenerStarted) {
+        dataListenerStarted = true;
+        startClubDataSync();
+      }
+    } else {
+      currentUserRole = null;
+      appRoot.classList.add('hidden');
+      appRoot.classList.remove('flex');
+      loginScreen.classList.remove('hidden');
+    }
+  });
+
+  document.getElementById('loginForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const email = document.getElementById('loginEmail').value.trim();
+    const password = document.getElementById('loginPassword').value;
+    const errorEl = document.getElementById('loginError');
+    const submitBtn = document.getElementById('loginSubmitBtn');
+
+    errorEl.classList.add('hidden');
+    submitBtn.disabled = true;
+    submitBtn.textContent = "Ingresando...";
+
+    try {
+      await signInWithEmailAndPassword(auth, email, password);
+    } catch (err) {
+      console.error("Error de login:", err);
+      let msg = "No se pudo iniciar sesión. Revisá el email y la contraseña.";
+      if (err.code === 'auth/too-many-requests') msg = "Demasiados intentos fallidos. Esperá unos minutos e intentá de nuevo.";
+      errorEl.textContent = msg;
+      errorEl.classList.remove('hidden');
+    } finally {
+      submitBtn.disabled = false;
+      submitBtn.textContent = "Iniciar Sesión";
+    }
+  });
+
+  function logoutUser() {
+    if (confirm('¿Cerrar sesión?')) {
+      signOut(auth);
+    }
+  }
+  window.logoutUser = logoutUser;
+
+  function applyRoleToUI() {
+    const isAdmin = currentUserRole === 'admin';
+    document.body.classList.toggle('role-viewer', !isAdmin);
+  }
+
+  // -------------------------------------------------------------
+  // ASIGNACIÓN DE IDs ESTABLES A SOCIOS
+  // -------------------------------------------------------------
+
+  // Genera un ID único para un socio. crypto.randomUUID() está disponible
+  // en todos los navegadores modernos, pero por si acaso usamos un fallback.
+  function nuevoIdSocio() {
+    if (typeof crypto !== 'undefined' && crypto.randomUUID) {
+      return crypto.randomUUID();
+    }
+    return 'soc_' + Date.now() + '_' + Math.random().toString(36).slice(2, 10);
+  }
+
+  // Garantiza que todos los socios tengan un id estable. Se llama al cargar
+  // los datos desde Firestore (y también al importar un respaldo viejo), para
+  // migrar automáticamente los socios que fueron creados antes de este parche
+  // y que por lo tanto no tienen id. Devuelve true si asignó algún id nuevo,
+  // para que el llamador sepa si debe guardar.
+  function asegurarIdsSocios(lista) {
+    if (!Array.isArray(lista)) return false;
+    let cambio = false;
+    const idsVistos = new Set();
+    lista.forEach(m => {
+      if (!m.id || idsVistos.has(m.id)) {
+        // Le asignamos uno nuevo si no tiene, o si ya existe un duplicado
+        // (esto último no debería pasar, pero mejor cubrirlo).
+        m.id = nuevoIdSocio();
+        cambio = true;
+      }
+      idsVistos.add(m.id);
+    });
+    return cambio;
+  }
+
+  // -------------------------------------------------------------
+  // PERSISTENCIA EN FIRESTORE
+  // -------------------------------------------------------------
+
+  function saveData() {
+    if (!firebaseReady) {
+      alert('Todavía se está conectando con la base de datos en la nube. Esperá unos segundos y volvé a intentar.');
+      return;
+    }
+    setDoc(clubDocRef, {
+      members, deliveries, plantLots, geneticsBook, harvests,
+      lastUpdated: new Date().toISOString()
+    }).catch(err => {
+      console.error("Error al guardar en Firestore:", err);
+      alert('No se pudo guardar en la nube. Revisá tu conexión a internet e intentá de nuevo.');
+    });
+    updateKPIs();
+    updateGrowKPIs();
+  }
+
+  function startClubDataSync() {
+    onSnapshot(clubDocRef, (snap) => {
+      let huboMigracionIds = false;
+
+      if (snap.exists()) {
+        const data = snap.data();
+        members = data.members || defaultMembers;
+        deliveries = data.deliveries || defaultDeliveries;
+        plantLots = data.plantLots || defaultPlantLots;
+        geneticsBook = data.geneticsBook || defaultGeneticsBook;
+        harvests = data.harvests || defaultHarvests;
+      } else {
+        members = defaultMembers;
+        deliveries = defaultDeliveries;
+        plantLots = defaultPlantLots;
+        geneticsBook = defaultGeneticsBook;
+        harvests = defaultHarvests;
+      }
+
+      // Migración automática: asegurar que todos los socios tengan id estable.
+      // Si asignamos al menos uno nuevo, hay que persistir el cambio.
+      huboMigracionIds = asegurarIdsSocios(members);
+
+      firebaseReady = true;
+      setSyncStatus('ok');
+
+      if (huboMigracionIds) {
+        // No llamamos a saveData() acá para evitar un loop con onSnapshot;
+        // escribimos directo con setDoc. Si falla, no es crítico: la próxima
+        // sesión lo vuelve a intentar.
+        setDoc(clubDocRef, {
+          members, deliveries, plantLots, geneticsBook, harvests,
+          lastUpdated: new Date().toISOString()
+        }).catch(err => console.warn("No se pudieron persistir los IDs nuevos de socios:", err));
+      }
+
+      updateKPIs();
+      updateGrowKPIs();
+      renderDeliveries();
+      renderMembers();
+      renderGrowLots();
+      renderHarvests();
+      renderGeneticsLibrary();
+      populateMemberSelect();
+      applyRoleToUI();
+      renderHomeDashboard();
+      lucide.createIcons();
+    }, (error) => {
+      console.error("Error de sincronización con Firestore:", error);
+      setSyncStatus('error');
+    });
+  }
+
+  document.addEventListener("DOMContentLoaded", () => {
+    lucide.createIcons();
+    setSyncStatus('connecting');
+    initCharts();
+  });
+
+  function switchTab(tabId) {
+    document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+    document.querySelectorAll('nav button').forEach(el => el.classList.remove('tab-active', 'tab-grow-active'));
+    document.getElementById(tabId).classList.remove('hidden');
+
+    const btn = document.getElementById('btn-' + tabId);
+    if(tabId === 'growTab') {
+      btn.classList.add('tab-grow-active');
+      document.getElementById('officialKPIs').classList.add('hidden');
+    } else if (tabId === 'homeTab') {
+      btn.classList.add('tab-active');
+      document.getElementById('officialKPIs').classList.add('hidden');
+      renderHomeDashboard();
+    } else {
+      btn.classList.add('tab-active');
+      document.getElementById('officialKPIs').classList.remove('hidden');
+    }
+    if (tabId === 'statsTab') updateCharts();
+  }
+
+  function updateKPIs() {
+    const totalGrams = deliveries.reduce((acc, d) => acc + Number(d.grams), 0);
+    const totalDeliveries = deliveries.length;
+    const activeMembers = members.filter(m => m.status === 'Miembro Activo').length;
+    const avgGrams = totalDeliveries > 0 ? (totalGrams / totalDeliveries).toFixed(1) : 0;
+
+    document.getElementById('kpi-total-grams').innerText = `${totalGrams} g`;
+    document.getElementById('kpi-total-deliveries').innerText = totalDeliveries;
+    document.getElementById('kpi-active-members').innerText = activeMembers;
+    document.getElementById('kpi-avg-grams').innerText = `${avgGrams} g`;
+  }
+
+  function updateGrowKPIs() {
+    const totalPlants = plantLots.reduce((acc, lot) => acc + Number(lot.plantCount), 0);
+    const activeLots = plantLots.length;
+    const estYieldTotal = plantLots.reduce((acc, lot) => acc + (Number(lot.plantCount) * Number(lot.estYieldPerPlant)), 0);
+
+    document.getElementById('kpi-grow-total-plants').innerText = `${totalPlants} plantas`;
+    document.getElementById('kpi-grow-active-lots').innerText = `${activeLots} lotes`;
+    document.getElementById('kpi-grow-est-yield').innerText = `${estYieldTotal} g`;
+
+    const stock = calcularStockDisponible();
+    const stockEl = document.getElementById('kpi-grow-stock');
+    const stockCard = document.getElementById('kpi-stock-card');
+    stockEl.innerText = `${stock} g`;
+    const lowWarning = document.getElementById('stockLowWarning');
+    if (stock <= STOCK_BAJO_UMBRAL) {
+      stockCard.className = 'bg-red-50 p-4 sm:p-5 rounded-xl border border-red-300 shadow-sm flex items-center justify-between';
+      lowWarning.classList.remove('hidden');
+    } else {
+      stockCard.className = 'bg-teal-50 p-4 sm:p-5 rounded-xl border border-teal-200 shadow-sm flex items-center justify-between';
+      lowWarning.classList.add('hidden');
+    }
+
+    calcularDuracionStock();
+  }
+
+  function calcularStockDisponible() {
+    const totalCosechado = harvests.reduce((acc, h) => acc + Number(h.grams || 0), 0);
+    const totalRepartido = deliveries.reduce((acc, d) => acc + Number(d.grams || 0), 0);
+    return totalCosechado - totalRepartido;
+  }
+
+  // --- DURACIÓN DEL STOCK Y PLANIFICACIÓN DE RACIONAMIENTO ---
+
+  function calcularConsumoPromedio(periodSel) {
+    if (!deliveries || deliveries.length === 0) return { avgPerDay: 0, deliveriesPerDay: 0, daysConsidered: 0 };
+
+    const sorted = deliveries
+      .map(d => ({ ...d, _date: new Date(d.date) }))
+      .filter(d => !isNaN(d._date))
+      .sort((a, b) => a._date - b._date);
+    if (sorted.length === 0) return { avgPerDay: 0, deliveriesPerDay: 0, daysConsidered: 0 };
+
+    const now = new Date();
+    let cutoff;
+    if (periodSel === 'all') {
+      cutoff = sorted[0]._date;
+    } else {
+      cutoff = new Date();
+      cutoff.setDate(cutoff.getDate() - Number(periodSel));
+    }
+
+    const filtered = sorted.filter(d => d._date >= cutoff);
+    if (filtered.length === 0) return { avgPerDay: 0, deliveriesPerDay: 0, daysConsidered: 0 };
+
+    const msPerDay = 1000 * 60 * 60 * 24;
+    const daysConsidered = Math.max(1, Math.round((now - cutoff) / msPerDay));
+    const totalGrams = filtered.reduce((acc, d) => acc + Number(d.grams || 0), 0);
+
+    return {
+      avgPerDay: totalGrams / daysConsidered,
+      deliveriesPerDay: filtered.length / daysConsidered,
+      daysConsidered
+    };
+  }
+
+  function calcularDuracionStock() {
+    const currentStockEl = document.getElementById('stockDuration-currentStock');
+    const avgEl = document.getElementById('stockDuration-avgConsumption');
+    const estDaysEl = document.getElementById('stockDuration-estimatedDays');
+    if (!currentStockEl || !avgEl || !estDaysEl) return;
+
+    const stock = calcularStockDisponible();
+    currentStockEl.innerText = `${stock} g`;
+    currentStockEl.className = `text-2xl font-bold mt-1 ${stock < 0 ? 'text-red-600' : 'text-slate-800'}`;
+
+    const { avgPerDay } = calcularConsumoPromedio('30');
+
+    if (avgPerDay <= 0) {
+      avgEl.innerText = 'Sin datos';
+      avgEl.className = 'text-2xl font-bold mt-1 text-slate-800';
+      estDaysEl.innerText = '—';
+      estDaysEl.className = 'text-2xl font-bold mt-1 text-slate-800';
+      return;
+    }
+
+    avgEl.innerText = `${avgPerDay.toFixed(1)} g/día`;
+    avgEl.className = 'text-2xl font-bold mt-1 text-slate-800';
+
+    if (stock <= 0) {
+      estDaysEl.innerText = '0 días (agotado)';
+      estDaysEl.className = 'text-2xl font-bold mt-1 text-red-600';
+      return;
+    }
+
+    const estDays = Math.floor(stock / avgPerDay);
+    estDaysEl.innerText = `${estDays} día${estDays === 1 ? '' : 's'}`;
+    estDaysEl.className = `text-2xl font-bold mt-1 ${estDays <= 7 ? 'text-red-600' : 'text-slate-800'}`;
+  }
+
+  function calcularPlanRacionamiento() {
+    const resultEl = document.getElementById('stockDuration-planResult');
+    const targetDays = Number(document.getElementById('stockDuration-targetDays').value);
+    if (!resultEl) return;
+
+    if (!targetDays || targetDays <= 0) {
+      alert('Ingresá una cantidad de días válida (mayor a 0).');
+      return;
+    }
+
+    const stock = calcularStockDisponible();
+    if (stock <= 0) {
+      resultEl.innerHTML = `<div class="bg-red-50 border border-red-200 rounded-lg p-3 text-xs text-red-800">No hay stock disponible para planificar. Registrá una nueva cosecha primero.</div>`;
+      resultEl.classList.remove('hidden');
+      return;
+    }
+
+    const { avgPerDay, deliveriesPerDay } = calcularConsumoPromedio('30');
+    const maxDailyBudget = stock / targetDays;
+    const suggestedPerDelivery = deliveriesPerDay > 0 ? maxDailyBudget / deliveriesPerDay : null;
+
+    let comparisonHtml = '';
+    if (avgPerDay > 0) {
+      if (maxDailyBudget < avgPerDay) {
+        const reduction = ((1 - (maxDailyBudget / avgPerDay)) * 100).toFixed(0);
+        comparisonHtml = `<p class="text-red-800 bg-red-50 border border-red-200 rounded-lg p-3 text-xs mt-2 flex items-start gap-1.5"><i data-lucide="alert-triangle" class="w-3.5 h-3.5 shrink-0 mt-0.5"></i><span>El ritmo de reparto actual (${avgPerDay.toFixed(1)} g/día) es mayor a lo necesario. Para que el stock dure ${targetDays} días conviene <strong>reducir el reparto en aproximadamente un ${reduction}%</strong> (por ejemplo, bajando el gramaje por retiro o espaciando más las entregas).</span></p>`;
+      } else {
+        comparisonHtml = `<p class="text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg p-3 text-xs mt-2 flex items-start gap-1.5"><i data-lucide="check-circle" class="w-3.5 h-3.5 shrink-0 mt-0.5"></i><span>Al ritmo de reparto actual (${avgPerDay.toFixed(1)} g/día) el stock ya alcanzaría para ${targetDays} días o más. Hay margen para repartir hasta ${maxDailyBudget.toFixed(1)} g/día sin quedarse sin stock antes de tiempo.</span></p>`;
+      }
+    }
+
+    resultEl.innerHTML = `
+      <div class="bg-amber-50 border border-amber-200 rounded-lg p-4 space-y-2">
+        <p class="text-sm text-amber-900"><strong>Presupuesto diario recomendado:</strong> ${maxDailyBudget.toFixed(1)} g/día</p>
+        ${suggestedPerDelivery ? `<p class="text-sm text-amber-900"><strong>Tope sugerido por retiro:</strong> ~${suggestedPerDelivery.toFixed(1)} g (estimado según un promedio de ${deliveriesPerDay.toFixed(2)} retiros/día)</p>` : `<p class="text-xs text-slate-500">No hay suficientes retiros registrados en los últimos 30 días para sugerir un tope por retiro individual.</p>`}
+        ${comparisonHtml}
+      </div>
+    `;
+    resultEl.classList.remove('hidden');
+    if (window.lucide) lucide.createIcons();
+  }
+
+  // --- DASHBOARD "INICIO" ---
+  function renderHomeDashboard() {
+    // Stock
+    const stock = calcularStockDisponible();
+    const stockValueEl = document.getElementById('home-stock-value');
+    const stockMsgEl = document.getElementById('home-stock-msg');
+    const stockCardEl = document.getElementById('home-stock-card');
+    if (stockValueEl) {
+      stockValueEl.innerText = `${stock} g`;
+      if (stock <= STOCK_BAJO_UMBRAL) {
+        stockCardEl.className = 'bg-red-50 p-5 rounded-xl border border-red-300 shadow-sm';
+        stockMsgEl.innerText = '⚠️ Stock bajo — puede convenir planificar una nueva cosecha.';
+        stockMsgEl.className = 'text-xs text-red-700 mt-1 font-medium';
+      } else {
+        stockCardEl.className = 'bg-white p-5 rounded-xl border border-teal-200 shadow-sm';
+        stockMsgEl.innerText = 'Nivel saludable de stock.';
+        stockMsgEl.className = 'text-xs text-slate-500 mt-1';
+      }
+    }
+
+    // Lotes
+    const lotsValueEl = document.getElementById('home-lots-value');
+    const lotsBreakdownEl = document.getElementById('home-lots-breakdown');
+    if (lotsValueEl) {
+      lotsValueEl.innerText = `${plantLots.length} lotes activos`;
+      const porFase = {};
+      plantLots.forEach(l => { porFase[l.phase] = (porFase[l.phase] || 0) + 1; });
+      lotsBreakdownEl.innerText = Object.entries(porFase).map(([fase, n]) => `${n} en ${fase}`).join(' · ') || 'Sin lotes cargados.';
+    }
+
+    // Cupo IRCCA
+    const quotaListEl = document.getElementById('home-quota-list');
+    if (quotaListEl) {
+      const anioActual = new Date().getFullYear();
+      const conCupo = members
+        .filter(m => m.status === 'Miembro Activo')
+        .map(m => ({ name: m.name, acumulado: gramosAcumuladosAnio(m.name, anioActual) }))
+        .filter(m => m.acumulado >= CUPO_ANUAL_GRAMOS * 0.8)
+        .sort((a, b) => b.acumulado - a.acumulado)
+        .slice(0, 5);
+
+      if (conCupo.length === 0) {
+        quotaListEl.innerHTML = `<p class="text-xs text-slate-400">Ningún socio está cerca del cupo anual todavía.</p>`;
+      } else {
+        quotaListEl.innerHTML = conCupo.map(m => {
+          const supera = m.acumulado > CUPO_ANUAL_GRAMOS;
+          return `<div class="flex items-center justify-between text-xs">
+            <span class="text-slate-700 capitalize truncate pr-2">${escapeHtml(m.name)}</span>
+            <span class="font-bold shrink-0 ${supera ? 'text-red-600' : 'text-amber-600'}">${m.acumulado}/${CUPO_ANUAL_GRAMOS}g</span>
+          </div>`;
+        }).join('');
+      }
+    }
+
+    // Pendientes de aprobación
+    const pendingListEl = document.getElementById('home-pending-list');
+    if (pendingListEl) {
+      const pendientes = members.filter(m => m.status === 'Pendiente de Aprobación');
+      if (pendientes.length === 0) {
+        pendingListEl.innerHTML = `<p class="text-xs text-slate-400">No hay socios pendientes de aprobación.</p>`;
+      } else {
+        pendingListEl.innerHTML = pendientes.slice(0, 6).map(m =>
+          `<div class="flex items-center justify-between text-xs">
+            <span class="text-slate-700 capitalize truncate pr-2">${escapeHtml(m.name)}</span>
+            <span class="text-slate-400 shrink-0">${escapeHtml(m.date || '')}</span>
+          </div>`
+        ).join('') + (pendientes.length > 6 ? `<p class="text-[11px] text-slate-400 pt-1">+${pendientes.length - 6} más...</p>` : '');
+      }
+    }
+
+    // Últimos retiros
+    const recentEl = document.getElementById('home-recent-deliveries');
+    if (recentEl) {
+      const recientes = [...deliveries].sort((a, b) => new Date(b.date) - new Date(a.date)).slice(0, 5);
+      if (recientes.length === 0) {
+        recentEl.innerHTML = `<p class="text-xs text-slate-400 p-4">Sin retiros registrados todavía.</p>`;
+      } else {
+        recentEl.innerHTML = recientes.map(d => `
+          <div class="flex items-center justify-between px-4 py-2.5">
+            <div>
+              <p class="text-sm font-medium text-slate-800 capitalize">${escapeHtml(d.memberName)}</p>
+              <p class="text-[11px] text-slate-400">${formatDateDisplay(d.date)} · ${escapeHtml(d.species)}</p>
+            </div>
+            <span class="font-bold text-emerald-700 text-sm">${d.grams} g</span>
+          </div>
+        `).join('');
+      }
+    }
+  }
+
+  // --- LOTES DE CULTIVO ---
+  function renderGrowLots() {
+    const tbody = document.getElementById('growTableBody');
+    const searchGrowInput = document.getElementById('searchGrow');
+    const searchTerm = searchGrowInput ? searchGrowInput.value.toLowerCase() : '';
+    if (!tbody) return;
+    tbody.innerHTML = '';
+
+    if (plantLots.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="8" class="p-6 text-center text-slate-400">No hay lotes registrados.</td></tr>`;
+      return;
+    }
+
+    plantLots.forEach((lot) => {
+      if (lot.genetics.toLowerCase().includes(searchTerm) || lot.roomDesc.toLowerCase().includes(searchTerm) || lot.manager.toLowerCase().includes(searchTerm)) {
+        const totalEstGrams = Number(lot.plantCount) * Number(lot.estYieldPerPlant);
+        const tr = document.createElement('tr');
+        tr.className = 'hover:bg-green-50/50 transition';
+
+        let phaseBadgeClass = 'bg-green-100 text-green-800';
+        if(lot.phase === 'Floración') phaseBadgeClass = 'bg-amber-100 text-amber-800';
+        if(lot.phase === 'Secado / Curado') phaseBadgeClass = 'bg-purple-100 text-purple-800';
+
+        tr.innerHTML = `
+          <td class="py-3.5 px-4 font-bold text-green-950">${escapeHtml(lot.genetics)}</td>
+          <td class="py-3.5 px-4 text-center font-extrabold text-green-700 bg-green-50/60 rounded-lg">${lot.plantCount}</td>
+          <td class="py-3.5 px-4"><span class="px-2.5 py-1 text-xs rounded-full font-semibold ${phaseBadgeClass}">${escapeHtml(lot.phase)}</span></td>
+          <td class="py-3.5 px-4 text-xs text-slate-600">${formatDateDisplay(lot.sowDate)}</td>
+          <td class="py-3.5 px-4 text-xs font-medium text-slate-700">
+            ${escapeHtml(lot.roomDesc)}
+            ${lot.substrate && lot.substrate.length ? `<br><span class="text-[10px] text-slate-400">🌱 ${formatSubstrateSummary(lot.substrate)}</span>` : ''}
+          </td>
+          <td class="py-3.5 px-4 text-xs text-slate-600 capitalize">${escapeHtml(lot.manager)}</td>
+          <td class="py-3.5 px-4 text-right font-bold text-green-800">
+            ${lot.estYieldPerPlant} g/planta <br><span class="text-[10px] text-slate-400 font-normal">(Est: ${totalEstGrams}g)</span>
+            ${lot.harvested ? `<br><span class="text-[10px] text-teal-700 font-bold">✓ Real: ${lot.harvestedGrams}g</span>` : ''}
+          </td>
+          <td class="py-3.5 px-4 text-right space-x-1 whitespace-nowrap">
+            <button onclick="openHarvestModal(${lot.id})" class="admin-only text-slate-400 hover:text-teal-700 p-1" title="Registrar cosecha para este lote"><i data-lucide="package-check" class="w-4 h-4"></i></button>
+            <button onclick="editPlantLot(${lot.id})" class="admin-only text-slate-400 hover:text-green-700 p-1"><i data-lucide="edit" class="w-4 h-4"></i></button>
+            <button onclick="deletePlantLot(${lot.id})" class="admin-only text-red-400 hover:text-red-600 p-1"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      }
+    });
+    lucide.createIcons();
+  }
+
+  // --- COSECHA REAL Y STOCK ---
+  function populateHarvestLotSelect(selectedLotId) {
+    const sel = document.getElementById('inputHarvestLot');
+    sel.innerHTML = '<option value="">Otro / No especificado</option>';
+    plantLots.forEach(lot => {
+      const opt = document.createElement('option');
+      opt.value = lot.id;
+      opt.textContent = `${lot.genetics} — ${lot.roomDesc}`;
+      sel.appendChild(opt);
+    });
+    sel.value = selectedLotId != null ? String(selectedLotId) : "";
+  }
+
+  function openHarvestModal(lotId) {
+    document.getElementById('harvestEditId').value = "";
+    populateHarvestLotSelect(lotId);
+    document.getElementById('inputHarvestDate').value = new Date().toISOString().split('T')[0];
+    document.getElementById('inputHarvestGrams').value = '';
+    document.getElementById('inputHarvestNotes').value = '';
+    document.getElementById('harvestModal').classList.remove('hidden');
+  }
+  function closeHarvestModal() { document.getElementById('harvestModal').classList.add('hidden'); }
+
+  function editHarvest(id) {
+    const h = harvests.find(h => h.id === id);
+    if (!h) return;
+    document.getElementById('harvestEditId').value = h.id;
+    populateHarvestLotSelect(h.lotId);
+    document.getElementById('inputHarvestDate').value = h.date;
+    document.getElementById('inputHarvestGrams').value = h.grams;
+    document.getElementById('inputHarvestNotes').value = h.notes || '';
+    document.getElementById('harvestModal').classList.remove('hidden');
+  }
+
+  function recalcularCosechaDeLote(lotId) {
+    if (lotId == null || lotId === "") return;
+    const lot = plantLots.find(l => l.id === Number(lotId));
+    if (!lot) return;
+    const totalLote = harvests.filter(h => Number(h.lotId) === Number(lotId)).reduce((acc, h) => acc + Number(h.grams || 0), 0);
+    if (totalLote > 0) {
+      lot.harvested = true;
+      lot.harvestedGrams = totalLote;
+      if (lot.phase !== "Secado / Curado") lot.phase = "Secado / Curado";
+    } else {
+      lot.harvested = false;
+      lot.harvestedGrams = 0;
+    }
+  }
+
+  function saveHarvest(e) {
+    e.preventDefault();
+    const editId = document.getElementById('harvestEditId').value;
+    const lotSelectVal = document.getElementById('inputHarvestLot').value;
+    const lotId = lotSelectVal === "" ? null : Number(lotSelectVal);
+    const lot = lotId != null ? plantLots.find(l => l.id === lotId) : null;
+    const gramos = Number(document.getElementById('inputHarvestGrams').value);
+    const fecha = document.getElementById('inputHarvestDate').value;
+    const notas = document.getElementById('inputHarvestNotes').value;
+
+    let previousLotId = null;
+    if (editId) {
+      const idx = harvests.findIndex(h => h.id === Number(editId));
+      if (idx !== -1) {
+        previousLotId = harvests[idx].lotId;
+        harvests[idx] = { id: Number(editId), lotId, genetics: lot ? lot.genetics : (document.getElementById('inputHarvestLot').selectedOptions[0]?.textContent || 'Sin especificar'), date: fecha, grams: gramos, notes: notas };
+      }
+    } else {
+      harvests.push({ id: Date.now(), lotId, genetics: lot ? lot.genetics : 'Sin especificar', date: fecha, grams: gramos, notes: notas });
+    }
+
+    if (previousLotId != null && previousLotId !== lotId) recalcularCosechaDeLote(previousLotId);
+    if (lotId != null) recalcularCosechaDeLote(lotId);
+
+    saveData();
+    renderGrowLots();
+    renderHarvests();
+    closeHarvestModal();
+  }
+
+  function deleteHarvest(id) {
+    if (!confirm('¿Eliminar este registro de cosecha? Esto también reducirá el stock disponible calculado.')) return;
+    const h = harvests.find(h => h.id === id);
+    const affectedLotId = h ? h.lotId : null;
+    harvests = harvests.filter(h => h.id !== id);
+    if (affectedLotId != null) recalcularCosechaDeLote(affectedLotId);
+    saveData();
+    renderGrowLots();
+    renderHarvests();
+  }
+
+  function renderHarvests() {
+    const tbody = document.getElementById('harvestsTableBody');
+    if (!tbody) return;
+    tbody.innerHTML = '';
+
+    if (harvests.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="5" class="p-6 text-center text-slate-400">Todavía no hay cosechas registradas.</td></tr>`;
+      return;
+    }
+
+    [...harvests].sort((a, b) => new Date(b.date) - new Date(a.date)).forEach(h => {
+      const tr = document.createElement('tr');
+      tr.className = 'hover:bg-teal-50/50 transition';
+      tr.innerHTML = `
+        <td class="py-3.5 px-4 text-xs text-slate-600">${formatDateDisplay(h.date)}</td>
+        <td class="py-3.5 px-4 font-semibold text-teal-900">${escapeHtml(h.genetics)}</td>
+        <td class="py-3.5 px-4 text-right font-bold text-teal-700">${h.grams} g</td>
+        <td class="py-3.5 px-4 text-xs text-slate-500">${escapeHtml(h.notes || '-')}</td>
+        <td class="py-3.5 px-4 text-right space-x-1 whitespace-nowrap">
+          <button onclick="editHarvest(${h.id})" class="admin-only text-slate-400 hover:text-teal-700 p-1"><i data-lucide="edit" class="w-4 h-4"></i></button>
+          <button onclick="deleteHarvest(${h.id})" class="admin-only text-red-400 hover:text-red-600 p-1"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+        </td>
+      `;
+      tbody.appendChild(tr);
+    });
+    lucide.createIcons();
+  }
+
+  function formatSubstrateSummary(substrate) {
+    if (!substrate || substrate.length === 0) return '';
+    return substrate
+      .filter(s => s.product)
+      .map(s => `${escapeHtml(s.product)}${s.quantity ? ' ' + escapeHtml(s.quantity) : ''}`)
+      .join(', ');
+  }
+
+  let substrateRowCounter = 0;
+
+  function addSubstrateRow(productName = '', quantity = '') {
+    const container = document.getElementById('substrateRows');
+    const rowId = `substrate-row-${substrateRowCounter++}`;
+    const row = document.createElement('div');
+    row.id = rowId;
+    row.className = 'flex items-center gap-2';
+    row.innerHTML = `
+      <input type="text" placeholder="Producto (ej. Tierra, Perlita, Humus)" value="${escapeHtml(productName)}" class="substrate-product flex-1 px-2 py-1.5 border border-green-300 rounded-lg text-sm bg-green-50/30">
+      <input type="text" placeholder="Cantidad (ej. 40 L, 5 kg)" value="${escapeHtml(quantity)}" class="substrate-quantity w-28 sm:w-32 px-2 py-1.5 border border-green-300 rounded-lg text-sm bg-green-50/30">
+      <button type="button" onclick="document.getElementById('${rowId}').remove()" class="text-red-400 hover:text-red-600 p-1 shrink-0"><i data-lucide="x" class="w-4 h-4"></i></button>
+    `;
+    container.appendChild(row);
+    lucide.createIcons();
+  }
+
+  function resetSubstrateRows(rows) {
+    const container = document.getElementById('substrateRows');
+    container.innerHTML = '';
+    substrateRowCounter = 0;
+    if (rows && rows.length > 0) {
+      rows.forEach(r => addSubstrateRow(r.product, r.quantity));
+    } else {
+      addSubstrateRow('Tierra', '');
+      addSubstrateRow('Perlita', '');
+      addSubstrateRow('Humus de Lombriz', '');
+    }
+  }
+
+  function collectSubstrateRows() {
+    const container = document.getElementById('substrateRows');
+    const rows = [];
+    container.querySelectorAll(':scope > div').forEach(rowEl => {
+      const product = rowEl.querySelector('.substrate-product').value.trim();
+      const quantity = rowEl.querySelector('.substrate-quantity').value.trim();
+      if (product) rows.push({ product, quantity });
+    });
+    return rows;
+  }
+
+  function openPlantModal() {
+    document.getElementById('plantModalTitle').innerText = "Registrar Lote de Plantas";
+    document.getElementById('lotEditId').value = "";
+    document.getElementById('inputPlantGenetics').value = "";
+    document.getElementById('inputPlantCount').value = "";
+    document.getElementById('inputPlantPhase').value = "Germinación / Plantín";
+    document.getElementById('inputPlantSowDate').value = new Date().toISOString().split('T')[0];
+    document.getElementById('inputPlantRoomDesc').value = "";
+    document.getElementById('inputPlantManager').value = "";
+    document.getElementById('inputPlantEstYield').value = "";
+    resetSubstrateRows();
+    document.getElementById('plantModal').classList.remove('hidden');
+  }
+  function closePlantModal() { document.getElementById('plantModal').classList.add('hidden'); }
+
+  function editPlantLot(id) {
+    const lot = plantLots.find(l => l.id === id);
+    if (!lot) return;
+    document.getElementById('plantModalTitle').innerText = "Editar Lote de Plantas";
+    document.getElementById('lotEditId').value = lot.id;
+    document.getElementById('inputPlantGenetics').value = lot.genetics;
+    document.getElementById('inputPlantCount').value = lot.plantCount;
+    document.getElementById('inputPlantPhase').value = lot.phase;
+    document.getElementById('inputPlantSowDate').value = lot.sowDate;
+    document.getElementById('inputPlantRoomDesc').value = lot.roomDesc;
+    document.getElementById('inputPlantManager').value = lot.manager;
+    document.getElementById('inputPlantEstYield').value = lot.estYieldPerPlant;
+    resetSubstrateRows(lot.substrate);
+    document.getElementById('plantModal').classList.remove('hidden');
+  }
+
+  function savePlantLot(e) {
+    e.preventDefault();
+    const editId = document.getElementById('lotEditId').value;
+    const lotData = {
+      id: editId ? Number(editId) : Date.now(),
+      genetics: document.getElementById('inputPlantGenetics').value,
+      plantCount: Number(document.getElementById('inputPlantCount').value),
+      phase: document.getElementById('inputPlantPhase').value,
+      sowDate: document.getElementById('inputPlantSowDate').value,
+      roomDesc: document.getElementById('inputPlantRoomDesc').value,
+      manager: document.getElementById('inputPlantManager').value,
+      estYieldPerPlant: Number(document.getElementById('inputPlantEstYield').value),
+      substrate: collectSubstrateRows()
+    };
+
+    if (editId) {
+      const idx = plantLots.findIndex(l => l.id === Number(editId));
+      if (idx !== -1) { plantLots[idx] = lotData; } else { plantLots.push(lotData); }
+    } else {
+      plantLots.push(lotData);
+    }
+
+    saveData(); renderGrowLots(); closePlantModal();
+  }
+
+  function deletePlantLot(id) {
+    if (confirm('¿Eliminar lote?')) { plantLots = plantLots.filter(l => l.id !== id); saveData(); renderGrowLots(); }
+  }
+
+  // --- GENÉTICAS ---
+  function renderGeneticsLibrary() {
+    const container = document.getElementById('geneticsLibraryGrid');
+    if (!container) return;
+    container.innerHTML = '';
+
+    if (geneticsBook.length === 0) {
+      container.innerHTML = `<div class="col-span-full text-center py-6 text-slate-400 text-sm">Sin fichas técnicas.</div>`;
+      return;
+    }
+
+    geneticsBook.forEach(item => {
+      const card = document.createElement('div');
+      card.className = 'p-4 rounded-xl border border-green-200 bg-gradient-to-br from-white to-green-50/30 shadow-sm flex flex-col justify-between space-y-3';
+
+      if (item.editing) {
+        card.innerHTML = `
+          <div class="space-y-2">
+            <input type="text" id="edit-gen-name-${item.id}" value="${escapeHtml(item.name)}" class="w-full text-xs p-1.5 border rounded">
+            <div class="grid grid-cols-2 gap-2">
+              <input type="text" id="edit-gen-dom-${item.id}" value="${escapeHtml(item.dominance)}" class="text-xs p-1.5 border rounded">
+              <input type="text" id="edit-gen-flow-${item.id}" value="${escapeHtml(item.floweringDays)}" class="text-xs p-1.5 border rounded">
+            </div>
+            <textarea id="edit-gen-notes-${item.id}" rows="3" class="w-full text-xs p-1.5 border rounded">${escapeHtml(item.notes || '')}</textarea>
+            <input type="text" id="edit-gen-url-cc-${item.id}" value="${escapeHtml(item.urlCannaConnection || '')}" placeholder="Link CannaConnection" class="w-full text-xs p-1.5 border rounded">
+            <input type="text" id="edit-gen-url-sf-${item.id}" value="${escapeHtml(item.urlSeedFinder || '')}" placeholder="Link SeedFinder" class="w-full text-xs p-1.5 border rounded">
+          </div>
+          <div class="flex justify-end space-x-2 pt-2 border-t">
+            <button onclick="saveGeneticsEdit('${item.id}')" class="bg-emerald-700 text-white text-xs px-3 py-1 rounded">Guardar</button>
+            <button onclick="cancelGeneticsEdit('${item.id}')" class="bg-slate-200 text-slate-700 text-xs px-3 py-1 rounded">Cancelar</button>
+          </div>
+        `;
+      } else {
+        const urlCC = item.urlCannaConnection
+          || item.link_cannaconnection
+          || item.cannaconnection
+          || (item.url && item.url.includes('cannaconnection.com') ? item.url : null)
+          || (item.link && item.link.includes('cannaconnection.com') ? item.link : null);
+        const urlSF = item.urlSeedFinder
+          || item.link_seedfinder
+          || item.seedfinder
+          || (item.url && item.url.includes('seedfinder.eu') ? item.url : null)
+          || (item.link && item.link.includes('seedfinder.eu') ? item.link : null);
+        card.innerHTML = `
+          <div>
+            <div class="flex justify-between items-start">
+              <h4 class="font-bold text-green-900 text-sm sm:text-base">${escapeHtml(item.name)}</h4>
+              <div class="flex space-x-1">
+                <button onclick="enableGeneticsEdit('${item.id}')" class="admin-only text-slate-400 hover:text-emerald-600 p-0.5"><i data-lucide="edit" class="w-3.5 h-3.5"></i></button>
+                <button onclick="deleteGeneticsBook('${item.id}')" class="admin-only text-slate-400 hover:text-red-500 p-0.5"><i data-lucide="trash" class="w-3.5 h-3.5"></i></button>
+              </div>
+            </div>
+            <div class="flex items-center space-x-2 mt-1">
+              <span class="bg-green-100 text-green-800 text-[10px] font-bold px-2 py-0.5 rounded">${escapeHtml(item.dominance)}</span>
+              <span class="text-[10px] text-slate-500 font-medium">${escapeHtml(item.floweringDays || '')}</span>
+            </div>
+            <p class="text-xs text-slate-600 mt-2 line-clamp-4 leading-relaxed">${escapeHtml(item.notes || 'Sin observaciones.')}</p>
+          </div>
+          <div class="pt-2 border-t border-green-100 flex flex-col space-y-1">
+            ${safeUrl(urlCC)
+              ? `<a href="${escapeHtml(safeUrl(urlCC))}" target="_blank" rel="noopener" class="text-[11px] text-emerald-700 hover:underline font-semibold flex items-center space-x-1"><i data-lucide="external-link" class="w-3 h-3"></i><span>Ver en CannaConnection</span></a>`
+              : `<span class="text-[11px] text-slate-300 font-medium flex items-center space-x-1"><i data-lucide="external-link" class="w-3 h-3"></i><span>No encontrada en CannaConnection</span></span>`}
+            ${safeUrl(urlSF)
+              ? `<a href="${escapeHtml(safeUrl(urlSF))}" target="_blank" rel="noopener" class="text-[11px] text-emerald-700 hover:underline font-semibold flex items-center space-x-1"><i data-lucide="external-link" class="w-3 h-3"></i><span>Ver en SeedFinder</span></a>`
+              : `<span class="text-[11px] text-slate-300 font-medium flex items-center space-x-1"><i data-lucide="external-link" class="w-3 h-3"></i><span>No encontrada en SeedFinder</span></span>`}
+          </div>
+        `;
+      }
+      container.appendChild(card);
+    });
+    lucide.createIcons();
+  }
+
+  let pendingGeneticsId = null;
+
+  function openGeneticsModal() {
+    pendingGeneticsId = null;
+    document.getElementById('geneticsModalTitle').innerText = "Añadir Ficha Técnica";
+    document.getElementById('inputGenName').value = "";
+    document.getElementById('inputGenDominance').value = "Sativa Dominante";
+    document.getElementById('inputGenFloweringDays').value = "";
+    document.getElementById('inputGenNotes').value = "";
+    document.getElementById('inputGenUrlCC').value = "";
+    document.getElementById('inputGenUrlSF').value = "";
+    const warningEl = document.getElementById('geneticsFetchWarning');
+    warningEl.classList.add('hidden');
+    warningEl.innerHTML = '';
+    document.getElementById('geneticsModal').classList.remove('hidden');
+  }
+  function closeGeneticsModal() {
+    pendingGeneticsId = null;
+    document.getElementById('geneticsModal').classList.add('hidden');
+  }
+
+  function pickSeedfinderLink(url) {
+    document.getElementById('inputGenUrlSF').value = url;
+  }
+  window.pickSeedfinderLink = pickSeedfinderLink;
+
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('.js-pick-seedfinder');
+    if (btn) pickSeedfinderLink(btn.dataset.seedfinderUrl || '');
+  });
+
+  async function saveGeneticsBook(e) {
+    e.preventDefault();
+    const nameInput = document.getElementById('inputGenName').value.trim();
+    if (!nameInput) {
+      alert('Ingresá el nombre de la genética antes de buscar o guardar.');
+      return;
+    }
+    const manualCC = document.getElementById('inputGenUrlCC').value.trim();
+    const manualSF = document.getElementById('inputGenUrlSF').value.trim();
+    const submitBtn = document.getElementById('btnSaveGenetics');
+    const originalBtnText = submitBtn.innerText;
+    const warningEl = document.getElementById('geneticsFetchWarning');
+    warningEl.classList.add('hidden');
+    warningEl.innerHTML = '';
+
+    let dominance = document.getElementById('inputGenDominance').value;
+    let floweringDays = document.getElementById('inputGenFloweringDays').value;
+    let notes = document.getElementById('inputGenNotes').value;
+    let urlCC = manualCC || null;
+    let urlSF = manualSF || null;
+    let stillHasOptions = false;
+
+    submitBtn.innerText = "Buscando en CannaConnection y SeedFinder...";
+    submitBtn.disabled = true;
+
+    try {
+      const response = await fetch(API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          nombre: nameInput,
+          link_cannaconnection: manualCC || undefined,
+          link_seedfinder: manualSF || undefined
+        })
+      });
+      const data = await response.json();
+
+      if (response.ok) {
+        // Normalizamos la dominancia que devuelve el scraper a uno de los
+        // tres valores que existen en el <select>. Sin esto, si el sitio
+        // devuelve "Híbrido" o "Sativa", el selector quedaba en blanco.
+        if (data.tipo) dominance = normalizarDominancia(data.tipo);
+        if (data.floracion) floweringDays = data.floracion;
+        if (data.descripcion) notes = data.descripcion;
+        urlCC = data.link_cannaconnection || urlCC;
+        urlSF = data.link_seedfinder || urlSF;
+
+        document.getElementById('inputGenDominance').value = normalizarDominancia(dominance);
+        document.getElementById('inputGenFloweringDays').value = floweringDays || '';
+        document.getElementById('inputGenNotes').value = notes || '';
+        document.getElementById('inputGenUrlCC').value = urlCC || '';
+        document.getElementById('inputGenUrlSF').value = urlSF || '';
+
+        if (data.opciones && data.opciones.length > 0) {
+          stillHasOptions = true;
+          const listaHtml = data.opciones.map(op => {
+            const criador = op.criador ? ` — ${escapeHtml(op.criador)}` : '';
+            const opUrl = safeUrl(op.url);
+            return `<li>
+              <button type="button" data-seedfinder-url="${escapeHtml(opUrl)}" class="js-pick-seedfinder underline text-emerald-800 hover:text-emerald-900 text-left">${escapeHtml(op.nombre)}${criador}</button>
+              ${opUrl ? `<a href="${escapeHtml(opUrl)}" target="_blank" rel="noopener" title="Ver esta página" class="text-emerald-600 ml-1">↗</a>` : ''}
+            </li>`;
+          }).join('');
+          warningEl.innerHTML = `⚠️ ${escapeHtml(data.aviso || 'Se encontraron varias coincidencias en SeedFinder.')} Elegí una para asignarla al campo, o abrí el ↗ para revisarla antes.<ul class="list-disc pl-4 mt-1 space-y-0.5">${listaHtml}</ul>`;
+          warningEl.classList.remove('hidden');
+        }
+      } else {
+        warningEl.textContent = `⚠️ ${data.error || 'No se encontró la genética en ninguna de las dos fuentes.'} Se guardó con los datos ingresados a mano — si conocés algún link exacto, pegalo arriba y volvé a tocar "Buscar / Guardar".`;
+        warningEl.classList.remove('hidden');
+      }
+    } catch (err) {
+      warningEl.textContent = "⚠️ No se pudo conectar con el buscador automático (el servicio en Render puede tardar ~30-50s en 'despertar' si estaba inactivo). Se guardó solo con los datos ingresados a mano.";
+      warningEl.classList.remove('hidden');
+      console.warn("Backend Python no disponible, guardando datos manuales.", err);
+    } finally {
+      submitBtn.innerText = originalBtnText;
+      submitBtn.disabled = false;
+    }
+
+    const record = {
+      name: nameInput,
+      dominance: normalizarDominancia(dominance),
+      floweringDays: floweringDays,
+      notes: notes,
+      urlCannaConnection: urlCC,
+      urlSeedFinder: urlSF
+    };
+
+    if (pendingGeneticsId) {
+      const existing = geneticsBook.find(g => String(g.id) === String(pendingGeneticsId));
+      if (existing) {
+        Object.assign(existing, record);
+      } else {
+        record.id = pendingGeneticsId;
+        geneticsBook.push(record);
+      }
+    } else {
+      record.id = Date.now().toString();
+      pendingGeneticsId = record.id;
+      geneticsBook.push(record);
+    }
+
+    saveData(); renderGeneticsLibrary();
+
+    if (!stillHasOptions) {
+      pendingGeneticsId = null;
+      closeGeneticsModal();
+    }
+  }
+
+  function enableGeneticsEdit(id) {
+    const item = geneticsBook.find(g => String(g.id) === String(id));
+    if (item) { item.editing = true; renderGeneticsLibrary(); }
+  }
+
+  function saveGeneticsEdit(id) {
+    const item = geneticsBook.find(g => String(g.id) === String(id));
+    if (item) {
+      item.name = document.getElementById(`edit-gen-name-${id}`).value;
+      item.dominance = document.getElementById(`edit-gen-dom-${id}`).value;
+      item.floweringDays = document.getElementById(`edit-gen-flow-${id}`).value;
+      item.notes = document.getElementById(`edit-gen-notes-${id}`).value;
+      item.urlCannaConnection = document.getElementById(`edit-gen-url-cc-${id}`).value.trim() || null;
+      item.urlSeedFinder = document.getElementById(`edit-gen-url-sf-${id}`).value.trim() || null;
+      delete item.editing;
+      saveData(); renderGeneticsLibrary();
+    }
+  }
+
+  function cancelGeneticsEdit(id) {
+    const item = geneticsBook.find(g => String(g.id) === String(id));
+    if (item) { delete item.editing; renderGeneticsLibrary(); }
+  }
+
+  function deleteGeneticsBook(id) {
+    if (confirm('¿Eliminar esta genética?')) {
+      geneticsBook = geneticsBook.filter(g => String(g.id) !== String(id));
+      saveData(); renderGeneticsLibrary();
+    }
+  }
+
+  // --- RETIROS ---
+  function renderDeliveries() {
+    const container = document.getElementById('deliveriesContainer');
+    const searchDeliveryInput = document.getElementById('searchDelivery');
+    const searchTerm = searchDeliveryInput ? searchDeliveryInput.value.toLowerCase() : '';
+    if (!container) return;
+    const grouped = {};
+    deliveries.forEach(d => {
+      if (!grouped[d.date]) grouped[d.date] = [];
+      grouped[d.date].push(d);
+    });
+    const sortedDates = Object.keys(grouped).sort((a, b) => new Date(b) - new Date(a));
+    let html = '';
+    let visibleIndex = 0;
+    if (sortedDates.length === 0) {
+      container.innerHTML = `<div class="bg-white p-8 text-center text-slate-400 rounded-xl border">No hay entregas registradas.</div>`;
+      return;
+    }
+    sortedDates.forEach((date) => {
+      const dayDeliveries = grouped[date].filter(d => d.memberName.toLowerCase().includes(searchTerm) || formatDateDisplay(date).toLowerCase().includes(searchTerm));
+      if (dayDeliveries.length === 0 && searchTerm !== '') return;
+      const totalGramsDay = dayDeliveries.reduce((sum, d) => sum + Number(d.grams), 0);
+      // Usamos un índice solo de grupos VISIBLES, para que los ids de los
+      // acordeones queden consecutivos (0, 1, 2…) sin huecos por los
+      // grupos que se filtraron fuera.
+      html += generateAccordionHTML(date, visibleIndex, dayDeliveries, totalGramsDay);
+      visibleIndex++;
+    });
+    container.innerHTML = html;
+    lucide.createIcons();
+  }
+
+  function generateAccordionHTML(date, index, deliveriesArray, totalGramsDay) {
+    const idPrefix = 'date-acc-';
+    return `
+      <div class="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm transition-all duration-200">
+        <button onclick="toggleAccordion('${idPrefix}${index}')" class="w-full bg-slate-50 hover:bg-emerald-50/60 border-slate-100 p-3.5 sm:p-4 text-left flex justify-between items-center transition border-b">
+          <div class="flex flex-col sm:flex-row sm:items-center sm:space-x-3">
+            <span class="text-emerald-900 font-bold text-sm sm:text-base">${formatDateDisplay(date)}</span>
+            <span class="bg-emerald-100 text-emerald-800 text-[10px] sm:text-xs font-semibold px-2 py-0.5 rounded-full w-fit">${deliveriesArray.length} registro(s)</span>
+          </div>
+          <div class="flex items-center space-x-3">
+            <span class="text-xs sm:text-sm font-semibold text-slate-700">Total: <span class="text-emerald-700 font-bold">${totalGramsDay} g</span></span>
+            <i data-lucide="chevron-down" id="arrow-${idPrefix}${index}" class="w-5 h-5 text-slate-400 transform transition-transform duration-200 shrink-0"></i>
+          </div>
+        </button>
+        <div id="${idPrefix}${index}" class="hidden p-3 sm:p-4 bg-white">
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse min-w-[500px]">
+              <thead>
+                <tr class="border-b border-slate-100 text-xs font-semibold text-slate-400 uppercase">
+                  <th class="pb-2">Socio</th>
+                  <th class="pb-2 text-center">Especie</th>
+                  <th class="pb-2 text-right">Cantidad</th>
+                  <th class="pb-2 text-right">Acción</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100 text-sm">
+                ${deliveriesArray.map(d => `
+                  <tr class="hover:bg-slate-50/80 transition">
+                    <td class="py-3 font-medium text-slate-800 capitalize">${escapeHtml(d.memberName)}</td>
+                    <td class="py-3 text-center"><span class="bg-slate-100 text-slate-600 text-xs px-2 py-0.5 rounded">${escapeHtml(d.species)}</span></td>
+                    <td class="py-3 text-right font-bold text-emerald-700">${d.grams} g</td>
+                    <td class="py-3 text-right">
+                      <button onclick="deleteDelivery(${d.id})" class="admin-only text-red-400 hover:text-red-600 p-1"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                    </td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  function toggleAccordion(id) {
+    document.getElementById(id).classList.toggle('hidden');
+    document.getElementById('arrow-' + id).classList.toggle('rotate-180');
+  }
+
+  // --- CUPO LEGAL IRCCA (480g/año por socio) ---
+  function gramosAcumuladosAnio(memberName, anio) {
+    return deliveries
+      .filter(d => d.memberName.toLowerCase() === memberName.toLowerCase() && anioDeFecha(d.date) === Number(anio))
+      .reduce((sum, d) => sum + Number(d.grams), 0);
+  }
+
+  function checkCupoLive() {
+    const memberName = document.getElementById('inputDeliveryMember').value;
+    const grams = Number(document.getElementById('inputDeliveryGrams').value) || 0;
+    const fechaInput = document.getElementById('inputDeliveryDate').value;
+    const box = document.getElementById('cupoWarningBox');
+    if (!memberName) { box.classList.add('hidden'); return; }
+
+    const anio = anioDeFecha(fechaInput);
+    const yaAcumulado = gramosAcumuladosAnio(memberName, anio);
+    const totalConEste = yaAcumulado + grams;
+    const restante = Math.max(CUPO_ANUAL_GRAMOS - yaAcumulado, 0);
+
+    if (totalConEste > CUPO_ANUAL_GRAMOS) {
+      box.className = 'block text-xs rounded-lg px-3 py-2 leading-relaxed bg-red-50 border-l-4 border-red-400 text-red-700';
+      box.innerHTML = `⚠️ Este retiro <strong>supera el cupo legal anual del IRCCA</strong> (480g/año). ${escapeHtml(memberName)} ya lleva ${yaAcumulado}g este ${anio} (quedan ${restante}g disponibles).`;
+    } else if (totalConEste >= CUPO_ANUAL_GRAMOS * 0.8) {
+      box.className = 'block text-xs rounded-lg px-3 py-2 leading-relaxed bg-amber-50 border-l-4 border-amber-400 text-amber-800';
+      box.innerHTML = `Se está acercando al cupo anual: ${yaAcumulado}g de ${CUPO_ANUAL_GRAMOS}g ya retirados en ${anio} (quedan ${restante}g).`;
+    } else {
+      box.className = 'block text-xs rounded-lg px-3 py-2 leading-relaxed bg-emerald-50 border-l-4 border-emerald-400 text-emerald-700';
+      box.innerHTML = `Dentro del cupo: ${yaAcumulado}g de ${CUPO_ANUAL_GRAMOS}g retirados en ${anio} (quedan ${restante}g). Ritmo de referencia: ${RITMO_MENSUAL_REFERENCIA}g/mes.`;
+    }
+    box.classList.remove('hidden');
+  }
+
+  function openDeliveryModal() {
+    document.getElementById('inputDeliveryDate').value = new Date().toISOString().split('T')[0];
+    document.getElementById('cupoWarningBox').classList.add('hidden');
+    document.getElementById('deliveryModal').classList.remove('hidden');
+    checkCupoLive();
+  }
+  function closeDeliveryModal() { document.getElementById('deliveryModal').classList.add('hidden'); }
+
+  function saveDelivery(e) {
+    e.preventDefault();
+    const memberName = document.getElementById('inputDeliveryMember').value;
+    const grams = Number(document.getElementById('inputDeliveryGrams').value);
+    const fecha = document.getElementById('inputDeliveryDate').value;
+    const anio = anioDeFecha(fecha);
+    const yaAcumulado = gramosAcumuladosAnio(memberName, anio);
+
+    if (yaAcumulado + grams > CUPO_ANUAL_GRAMOS) {
+      if (!confirm(`Este retiro supera el cupo legal anual del IRCCA para ${memberName} (480g/año). ¿Registrarlo de todas formas?`)) return;
+    }
+
+    deliveries.push({
+      id: Date.now(),
+      date: fecha,
+      memberName: memberName,
+      species: document.getElementById('inputDeliverySpecies').value,
+      grams: grams
+    });
+    saveData(); renderDeliveries(); renderMembers(); closeDeliveryModal();
+  }
+
+  function deleteDelivery(id) {
+    if (confirm('¿Eliminar retiro registrado?')) {
+      deliveries = deliveries.filter(d => d.id !== id);
+      saveData(); renderDeliveries(); renderMembers();
+    }
+  }
+
+  // --- SOCIOS ---
+  let cedulasVisibles = false;
+  window.toggleCedulaVisibility = function() {
+    cedulasVisibles = !cedulasVisibles;
+    document.querySelectorAll('.cedula-col').forEach(el => el.classList.toggle('hidden', !cedulasVisibles));
+    const btn = document.getElementById('toggleCedulaBtn');
+    btn.innerHTML = cedulasVisibles
+      ? '<i data-lucide="eye" class="w-3.5 h-3.5"></i><span>Ocultar cédulas</span>'
+      : '<i data-lucide="eye-off" class="w-3.5 h-3.5"></i><span>Mostrar cédulas</span>';
+    lucide.createIcons();
+  };
+
+  function renderMembers() {
+    const tbody = document.getElementById('membersTableBody');
+    const searchMemberInput = document.getElementById('searchMember');
+    const searchTerm = searchMemberInput ? searchMemberInput.value.toLowerCase() : '';
+    if (!tbody) return;
+    tbody.innerHTML = '';
+    members.forEach((m) => {
+      if (m.name.toLowerCase().includes(searchTerm) || m.role.toLowerCase().includes(searchTerm)) {
+        const totalMemberGrams = deliveries.filter(d => d.memberName.toLowerCase() === m.name.toLowerCase()).reduce((sum, d) => sum + Number(d.grams), 0);
+        const anioActual = new Date().getFullYear();
+        const cupoAnioActual = gramosAcumuladosAnio(m.name, anioActual);
+        const cupoPct = Math.min((cupoAnioActual / CUPO_ANUAL_GRAMOS) * 100, 100);
+        const cupoColor = cupoAnioActual > CUPO_ANUAL_GRAMOS ? 'bg-red-500' : (cupoPct >= 80 ? 'bg-amber-500' : 'bg-emerald-500');
+        const tr = document.createElement('tr');
+        tr.className = 'hover:bg-slate-50 transition';
+        // Los botones ahora pasan el id estable del socio, no su posición en
+        // el array. Antes, editar a un socio después de borrar otro podía
+        // terminar escribiendo los datos en la persona equivocada.
+        tr.innerHTML = `
+          <td class="py-3.5 px-4 font-medium text-slate-900 capitalize">${escapeHtml(m.name)}</td>
+          <td class="py-3.5 px-4 cedula-col text-xs text-slate-500 font-mono ${cedulasVisibles ? '' : 'hidden'}">${escapeHtml(m.cedula || '-')}</td>
+          <td class="py-3.5 px-4"><span class="px-2.5 py-1 text-xs rounded-full font-medium ${m.status === 'Miembro Activo' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">${escapeHtml(m.status)}</span></td>
+          <td class="py-3.5 px-4 text-slate-500 text-xs">${escapeHtml(m.date || '-')}</td>
+          <td class="py-3.5 px-4 text-center">${m.founder === 'Si' ? '<span class="text-emerald-600 font-bold text-xs bg-emerald-50 px-2 py-0.5 rounded">Sí</span>' : '<span class="text-slate-400 text-xs">No</span>'}</td>
+          <td class="py-3.5 px-4 text-xs text-slate-600">${escapeHtml(m.role || '-')}</td>
+          <td class="py-3.5 px-4 text-center">
+            <div class="font-bold text-emerald-700">${totalMemberGrams} g <span class="font-normal text-slate-400">(total)</span></div>
+            <div class="text-[10px] text-slate-500 mt-0.5">${cupoAnioActual}/${CUPO_ANUAL_GRAMOS}g (${anioActual})</div>
+            <div class="w-16 mx-auto bg-slate-100 rounded-full h-1 mt-1"><div class="${cupoColor} h-1 rounded-full" style="width:${cupoPct}%"></div></div>
+          </td>
+          <td class="py-3.5 px-4 text-right space-x-2">
+            <button onclick="editMember('${escapeHtml(m.id)}')" class="admin-only text-slate-400 hover:text-emerald-600 p-1"><i data-lucide="edit" class="w-4 h-4"></i></button>
+            <button onclick="deleteMember('${escapeHtml(m.id)}')" class="admin-only text-slate-400 hover:text-red-600 p-1"><i data-lucide="trash" class="w-4 h-4"></i></button>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      }
+    });
+    lucide.createIcons();
+  }
+
+  function populateMemberSelect() {
+    const select = document.getElementById('inputDeliveryMember');
+    if (!select) return;
+    select.innerHTML = '';
+    members.forEach(m => {
+      if (m.status === 'Miembro Activo') {
+        const opt = document.createElement('option');
+        opt.value = m.name;
+        opt.textContent = `${m.name} ${m.role ? '(' + m.role + ')' : ''}`;
+        select.appendChild(opt);
+      }
+    });
+  }
+
+  function openMemberModal() {
+    document.getElementById('memberModalTitle').innerText = "Agregar Nuevo Socio";
+    document.getElementById('memberEditId').value = "";
+    document.getElementById('inputMemberName').value = "";
+    document.getElementById('inputMemberCedula').value = "";
+    document.getElementById('inputMemberRole').value = "";
+    document.getElementById('inputMemberDate').value = new Date().toLocaleDateString('es-UY');
+    document.getElementById('memberModal').classList.remove('hidden');
+  }
+  function closeMemberModal() { document.getElementById('memberModal').classList.add('hidden'); }
+
+  function editMember(id) {
+    const m = members.find(s => String(s.id) === String(id));
+    if (!m) {
+      alert('No se encontró el socio. Probá recargar la página.');
+      return;
+    }
+    document.getElementById('memberModalTitle').innerText = "Editar Socio";
+    document.getElementById('memberEditId').value = m.id;
+    document.getElementById('inputMemberName').value = m.name;
+    document.getElementById('inputMemberCedula').value = m.cedula || '';
+    document.getElementById('inputMemberStatus').value = m.status;
+    document.getElementById('inputMemberDate').value = m.date;
+    document.getElementById('inputMemberFounder').value = m.founder;
+    document.getElementById('inputMemberRole').value = m.role;
+    document.getElementById('memberModal').classList.remove('hidden');
+  }
+
+  function saveMember(e) {
+    e.preventDefault();
+    const editId = document.getElementById('memberEditId').value;
+    const memberData = {
+      name: document.getElementById('inputMemberName').value,
+      cedula: document.getElementById('inputMemberCedula').value.trim(),
+      status: document.getElementById('inputMemberStatus').value,
+      date: document.getElementById('inputMemberDate').value,
+      founder: document.getElementById('inputMemberFounder').value,
+      role: document.getElementById('inputMemberRole').value
+    };
+
+    if (editId !== "") {
+      // Buscamos por id, no por índice. Así, si otro admin borró un socio
+      // mientras este modal estaba abierto, no terminamos editando a otra
+      // persona por error.
+      const idx = members.findIndex(s => String(s.id) === String(editId));
+      if (idx === -1) {
+        alert('El socio ya no existe (puede haber sido eliminado desde otro dispositivo). Se guardará como uno nuevo.');
+        memberData.id = nuevoIdSocio();
+        members.push(memberData);
+      } else {
+        memberData.id = editId;
+        members[idx] = memberData;
+      }
+    } else {
+      memberData.id = nuevoIdSocio();
+      members.push(memberData);
+    }
+
+    saveData(); renderMembers(); populateMemberSelect(); closeMemberModal();
+  }
+
+  function deleteMember(id) {
+    if (confirm('¿Deseas quitar este socio?')) {
+      members = members.filter(s => String(s.id) !== String(id));
+      saveData(); renderMembers(); populateMemberSelect();
+    }
+  }
+
+  // --- GRÁFICOS ---
+  let chart1, chart2;
+  function initCharts() {
+    const canvas1 = document.getElementById('chartGramsByDate');
+    const canvas2 = document.getElementById('chartTopMembers');
+    if (!canvas1 || !canvas2) return;
+
+    const ctx1 = canvas1.getContext('2d');
+    chart1 = new Chart(ctx1, {
+      type: 'bar',
+      data: { labels: [], datasets: [{ label: 'Gramos Dispensados', data: [], backgroundColor: '#059669', borderRadius: 6 }] },
+      options: { responsive: true, maintainAspectRatio: false }
+    });
+    const ctx2 = canvas2.getContext('2d');
+    chart2 = new Chart(ctx2, {
+      type: 'doughnut',
+      data: { labels: [], datasets: [{ data: [], backgroundColor: ['#047857', '#10b981', '#34d399', '#6ee7b7', '#a7f3d0'] }] },
+      options: { responsive: true, maintainAspectRatio: false }
+    });
+  }
+
+  function updateCharts() {
+    if (!chart1 || !chart2) return;
+    const groupedDates = {};
+    deliveries.forEach(d => {
+      const dDisp = formatDateDisplay(d.date);
+      groupedDates[dDisp] = (groupedDates[dDisp] || 0) + Number(d.grams);
+    });
+    chart1.data.labels = Object.keys(groupedDates).reverse();
+    chart1.data.datasets[0].data = Object.values(groupedDates).reverse();
+    chart1.update();
+
+    const memberTotals = {};
+    deliveries.forEach(d => {
+      if(members.find(m => m.name.toLowerCase() === d.memberName.toLowerCase())){
+        memberTotals[d.memberName] = (memberTotals[d.memberName] || 0) + Number(d.grams);
+      }
+    });
+    const sortedTop = Object.entries(memberTotals).sort((a,b) => b[1] - a[1]).slice(0, 5);
+    chart2.data.labels = sortedTop.map(item => item[0]);
+    chart2.data.datasets[0].data = sortedTop.map(item => item[1]);
+    chart2.update();
+  }
+
+  function formatDateDisplay(dateStr) {
+    if (!dateStr) return '-';
+    if (dateStr.includes('/')) return dateStr;
+    const [year, month, day] = dateStr.split('-');
+    return `${day}/${month}/${year}`;
+  }
+
+  function exportDataJSON() {
+    const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify({ members, deliveries, plantLots, geneticsBook, harvests }));
+    const downloadAnchor = document.createElement('a');
+    downloadAnchor.setAttribute("href", dataStr);
+    downloadAnchor.setAttribute("download", `Respaldo_YuyoBrother314_${new Date().toISOString().split('T')[0]}.json`);
+    document.body.appendChild(downloadAnchor);
+    downloadAnchor.click();
+    downloadAnchor.remove();
+  }
+
+  function importDataJSON(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = function(e) {
+      try {
+        const imported = JSON.parse(e.target.result);
+        if (imported.members && imported.deliveries) {
+          members = imported.members;
+          deliveries = imported.deliveries;
+          if(imported.plantLots) plantLots = imported.plantLots;
+          if(imported.geneticsBook) geneticsBook = imported.geneticsBook;
+          if(imported.harvests) harvests = imported.harvests;
+          // También acá aseguramos que los socios del respaldo tengan id,
+          // por si el respaldo se hizo antes de este parche.
+          asegurarIdsSocios(members);
+          saveData();
+          location.reload();
+        }
+      } catch(err) { alert('Archivo de respaldo inválido.'); }
+    };
+    reader.readAsText(file);
+  }
+
+  // --- EXPOSICIÓN AL ÁMBITO GLOBAL (WINDOW) ---
+  window.switchTab = switchTab;
+  window.renderHomeDashboard = renderHomeDashboard;
+  window.renderGrowLots = renderGrowLots;
+  window.openPlantModal = openPlantModal;
+  window.closePlantModal = closePlantModal;
+  window.savePlantLot = savePlantLot;
+  window.editPlantLot = editPlantLot;
+  window.deletePlantLot = deletePlantLot;
+  window.addSubstrateRow = addSubstrateRow;
+  window.renderGeneticsLibrary = renderGeneticsLibrary;
+  window.openGeneticsModal = openGeneticsModal;
+  window.closeGeneticsModal = closeGeneticsModal;
+  window.saveGeneticsBook = saveGeneticsBook;
+  window.enableGeneticsEdit = enableGeneticsEdit;
+  window.saveGeneticsEdit = saveGeneticsEdit;
+  window.cancelGeneticsEdit = cancelGeneticsEdit;
+  window.deleteGeneticsBook = deleteGeneticsBook;
+  window.renderDeliveries = renderDeliveries;
+  window.toggleAccordion = toggleAccordion;
+  window.openDeliveryModal = openDeliveryModal;
+  window.closeDeliveryModal = closeDeliveryModal;
+  window.saveDelivery = saveDelivery;
+  window.deleteDelivery = deleteDelivery;
+  window.renderMembers = renderMembers;
+  window.openMemberModal = openMemberModal;
+  window.closeMemberModal = closeMemberModal;
+  window.editMember = editMember;
+  window.saveMember = saveMember;
+  window.deleteMember = deleteMember;
+  window.exportDataJSON = exportDataJSON;
+  window.importDataJSON = importDataJSON;
+  window.checkCupoLive = checkCupoLive;
+  window.openHarvestModal = openHarvestModal;
+  window.closeHarvestModal = closeHarvestModal;
+  window.saveHarvest = saveHarvest;
+  window.deleteHarvest = deleteHarvest;
+  window.editHarvest = editHarvest;
+  window.renderHarvests = renderHarvests;
+  window.calcularDuracionStock = calcularDuracionStock;
+  window.calcularPlanRacionamiento = calcularPlanRacionamiento;
+  </script>
+  </div><!-- /appRoot -->
+</body>
+</html>
