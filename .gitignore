@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+venv/
+env/
+.venv/
+.env
+.env.local
+*.json.bak
+respaldos/
+exports/
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+node_modules/
