@@ -6,9 +6,12 @@ from flask_cors import CORS
 from scraper_cannaconnection import buscar_y_extraer_genetica, extraer_desde_url as extraer_desde_url_cc
 from scraper_seedfinder import buscar_en_seedfinder, extraer_desde_url as extraer_desde_url_sf
 from supabase_client import hay_conexion
+from endpoints import registrar_endpoints
 
 app = Flask(__name__)
 CORS(app)
+# Registrar todos los endpoints CRUD (members, deliveries, etc.)
+registrar_endpoints(app)
 # Ejemplo para restringir a un solo origen:
 # CORS(app, origins=["https://registro.clubcannabicoyuyobrother314.workers.dev"])
 
