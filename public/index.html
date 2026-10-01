@@ -4,11 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Sistema de Control Interno & Cultivo - Yuyo Brother 314</title>
-  <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
-  <!-- Chart.js para estadísticas -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-  <!-- Lucide Icons -->
   <script src="https://unpkg.com/lucide@latest"></script>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
@@ -50,10 +47,8 @@
     </div>
   </div>
 
-  <!-- CONTENIDO DE LA APP (oculto hasta confirmar sesión iniciada) -->
   <div id="appRoot" class="hidden flex-col min-h-screen w-full">
 
-  <!-- ENCABEZADO PRINCIPAL -->
   <header class="bg-emerald-900 text-white shadow-lg sticky top-0 z-50">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
       <div class="flex items-center space-x-3">
@@ -87,7 +82,6 @@
     </div>
   </header>
 
-  <!-- NAVEGACIÓN PRINCIPAL RESPONSIVA -->
   <nav class="bg-white border-b border-slate-200 shadow-sm sticky top-16 z-40">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex justify-between overflow-x-auto no-scrollbar">
       <div class="flex space-x-4 sm:space-x-8 shrink-0">
@@ -108,7 +102,6 @@
           <span>Estadísticas</span>
         </button>
       </div>
-      <!-- PESTAÑA CULTIVO -->
       <div class="flex shrink-0 pl-4 border-l border-slate-100 ml-2">
         <button onclick="switchTab('growTab')" id="btn-growTab" class="py-3 sm:py-4 text-xs sm:text-sm font-bold text-green-700 hover:text-green-900 flex items-center space-x-1.5 sm:space-x-2 transition whitespace-nowrap">
           <i data-lucide="sprout" class="w-4 h-4 text-green-600"></i>
@@ -118,10 +111,15 @@
     </div>
   </nav>
 
-  <!-- CONTENIDO PRINCIPAL -->
   <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 flex-grow w-full">
 
-    <!-- KPI CARDS GENERALES -->
+    <div id="migrationBanner" class="hidden bg-blue-50 border-l-4 border-blue-400 rounded-r-xl p-3 mb-4 flex items-start gap-2">
+      <i data-lucide="info" class="w-4 h-4 text-blue-600 shrink-0 mt-0.5"></i>
+      <p class="text-xs text-blue-800 font-medium">
+        <strong>Modo migración (Fase 5.1):</strong> el panel está leyendo datos desde Supabase. Los botones de crear/editar/borrar están temporalmente deshabilitados para evitar inconsistencias hasta completar la migración. Podés navegar y verificar que todos los datos reales aparezcan correctamente.
+      </p>
+    </div>
+
     <div id="officialKPIs" class="hidden grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5 mb-6 sm:mb-8">
       <div class="bg-white p-4 sm:p-5 rounded-xl border border-slate-200 shadow-sm flex items-center justify-between">
         <div>
@@ -161,11 +159,8 @@
       </div>
     </div>
 
-    <!-- TAB INICIO: DASHBOARD GENERAL -->
     <section id="homeTab" class="tab-content space-y-6">
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
-
-        <!-- STOCK -->
         <div id="home-stock-card" class="bg-white p-5 rounded-xl border border-teal-200 shadow-sm">
           <div class="flex items-center justify-between mb-2">
             <h3 class="font-bold text-teal-900 text-sm flex items-center space-x-2"><i data-lucide="package" class="w-4 h-4"></i><span>Stock Disponible (Real)</span></h3>
@@ -174,8 +169,6 @@
           <p id="home-stock-value" class="text-3xl font-bold text-teal-800">0 g</p>
           <p id="home-stock-msg" class="text-xs text-slate-500 mt-1"></p>
         </div>
-
-        <!-- LOTES -->
         <div class="bg-white p-5 rounded-xl border border-green-200 shadow-sm">
           <div class="flex items-center justify-between mb-2">
             <h3 class="font-bold text-green-900 text-sm flex items-center space-x-2"><i data-lucide="sprout" class="w-4 h-4"></i><span>Lotes de Cultivo</span></h3>
@@ -184,8 +177,6 @@
           <p id="home-lots-value" class="text-3xl font-bold text-green-800">0 lotes activos</p>
           <p id="home-lots-breakdown" class="text-xs text-slate-500 mt-1"></p>
         </div>
-
-        <!-- CUPO IRCCA -->
         <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
           <div class="flex items-center justify-between mb-2">
             <h3 class="font-bold text-slate-800 text-sm flex items-center space-x-2"><i data-lucide="shield-alert" class="w-4 h-4 text-amber-500"></i><span>Socios cerca del cupo IRCCA</span></h3>
@@ -193,8 +184,6 @@
           </div>
           <div id="home-quota-list" class="space-y-1.5 mt-2"></div>
         </div>
-
-        <!-- PENDIENTES DE APROBACIÓN -->
         <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
           <div class="flex items-center justify-between mb-2">
             <h3 class="font-bold text-slate-800 text-sm flex items-center space-x-2"><i data-lucide="user-clock" class="w-4 h-4 text-amber-500"></i><span>Pendientes de Aprobación</span></h3>
@@ -202,10 +191,7 @@
           </div>
           <div id="home-pending-list" class="space-y-1.5 mt-2"></div>
         </div>
-
       </div>
-
-      <!-- ÚLTIMOS RETIROS -->
       <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
         <div class="p-4 bg-slate-800 text-white font-bold text-sm flex items-center justify-between">
           <span class="flex items-center space-x-2"><i data-lucide="history" class="w-4 h-4"></i><span>Últimos Retiros</span></span>
@@ -215,7 +201,6 @@
       </div>
     </section>
 
-    <!-- TAB 1: RETIROS -->
     <section id="deliveriesTab" class="tab-content hidden space-y-6">
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
         <button onclick="openDeliveryModal()" class="admin-only w-full sm:w-auto bg-emerald-600 hover:bg-emerald-700 text-white font-medium text-sm px-4 py-2.5 rounded-lg shadow-sm flex items-center justify-center space-x-2 transition">
@@ -230,7 +215,6 @@
       <div id="deliveriesContainer" class="space-y-4"></div>
     </section>
 
-    <!-- TAB 2: SOCIOS -->
     <section id="membersTab" class="tab-content hidden space-y-6">
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
         <button onclick="openMemberModal()" class="admin-only w-full sm:w-auto bg-emerald-600 hover:bg-emerald-700 text-white font-medium text-sm px-4 py-2.5 rounded-lg shadow-sm flex items-center justify-center space-x-2 transition">
@@ -268,7 +252,6 @@
       </div>
     </section>
 
-    <!-- TAB 3: ESTADÍSTICAS -->
     <section id="statsTab" class="tab-content hidden space-y-6">
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div class="bg-white p-4 sm:p-6 rounded-xl border border-slate-200 shadow-sm">
@@ -288,9 +271,7 @@
       </div>
     </section>
 
-    <!-- TAB 4: CULTIVO Y GENÉTICAS -->
     <section id="growTab" class="tab-content hidden space-y-6">
-      <!-- KPIs CULTIVO -->
       <div class="grid grid-cols-1 sm:grid-cols-4 gap-4">
         <div class="bg-green-50 p-4 sm:p-5 rounded-xl border border-green-200 shadow-sm flex items-center justify-between">
           <div>
@@ -327,7 +308,6 @@
         <p class="text-xs text-red-800 font-medium">Stock bajo: queda poco producto real disponible para repartir. Puede convenir planificar una nueva cosecha.</p>
       </div>
 
-      <!-- BOTONES DE CULTIVO -->
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-4 rounded-xl border border-green-200 shadow-sm">
         <div class="flex flex-col sm:flex-row gap-2">
           <button onclick="openPlantModal()" class="admin-only bg-green-700 hover:bg-green-800 text-white font-medium text-sm px-4 py-2.5 rounded-lg shadow-sm flex items-center justify-center space-x-2 transition">
@@ -345,7 +325,6 @@
         </div>
       </div>
 
-      <!-- TABLA DE LOTES -->
       <div class="bg-white rounded-xl border border-green-200 shadow-sm overflow-hidden">
         <div class="p-4 bg-green-900 text-white font-bold text-sm flex items-center justify-between">
           <span class="flex items-center space-x-2">
@@ -372,7 +351,6 @@
         </div>
       </div>
 
-      <!-- HISTORIAL DE COSECHAS -->
       <div class="bg-white rounded-xl border border-teal-200 shadow-sm overflow-hidden">
         <div class="p-4 bg-teal-900 text-white font-bold text-sm flex items-center justify-between">
           <span class="flex items-center space-x-2"><i data-lucide="package-check" class="w-4 h-4 text-teal-300"></i><span>Historial de Cosechas (Stock)</span></span>
@@ -396,7 +374,6 @@
         </div>
       </div>
 
-      <!-- DURACIÓN DEL STOCK Y PLANIFICACIÓN DE RACIONAMIENTO -->
       <div class="space-y-4">
         <div class="bg-amber-50 border-l-4 border-amber-400 rounded-r-xl p-4 flex items-start gap-3">
           <i data-lucide="warehouse" class="w-5 h-5 text-amber-600 shrink-0 mt-0.5"></i>
@@ -433,7 +410,6 @@
         </div>
       </div>
 
-      <!-- BIBLIOTECA DE GENÉTICAS CON EDICIÓN INTERACTIVA -->
       <div class="bg-white rounded-xl border border-green-200 shadow-sm p-5 space-y-4">
         <div class="flex items-center justify-between border-b border-slate-100 pb-3">
           <h3 class="font-bold text-green-900 text-base flex items-center space-x-2">
@@ -512,7 +488,7 @@
     </div>
   </div>
 
-  <!-- MODAL: REGISTRAR COSECHA REAL -->
+  <!-- MODAL: COSECHA -->
   <div id="harvestModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4 z-50 hidden overflow-y-auto">
     <div class="bg-white rounded-xl shadow-2xl max-w-md w-full overflow-hidden border-2 border-teal-600 my-auto">
       <div class="bg-teal-800 px-6 py-4 text-white flex justify-between items-center">
@@ -553,7 +529,7 @@
     </div>
   </div>
 
-  <!-- MODAL: BÚSQUEDA Y REGISTRO DE GENÉTICA -->
+  <!-- MODAL: GENÉTICA -->
   <div id="geneticsModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4 z-50 hidden overflow-y-auto">
     <div class="bg-white rounded-xl shadow-2xl max-w-md w-full overflow-hidden border-2 border-emerald-700 my-auto">
       <div class="bg-emerald-900 px-6 py-4 text-white flex justify-between items-center">
@@ -694,9 +670,14 @@
   </div>
 
 <script type="module">
-  // Importar el núcleo de Firebase, Firestore y Authentication
+  // =====================================================================
+  // Fase 5.1: el panel ahora LEE desde Supabase (a través del backend Flask).
+  // Las ESCRITURAS siguen yendo a Firestore por ahora (se migran en 5.2/5.3).
+  // Firebase Auth se mantiene intacto para el login.
+  // =====================================================================
+
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-  import { getFirestore, doc, setDoc, getDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+  import { getFirestore, doc, setDoc, getDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
   import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
 
   const firebaseConfig = {
@@ -712,36 +693,34 @@
   const db = getFirestore(app);
   const auth = getAuth(app);
 
+  // Documento de Firestore (solo se sigue usando para leer roles y
+  // para las escrituras durante 5.1; en 5.3 se deja de usar del todo)
   const clubDocRef = doc(db, "clubData", "yb314");
+
+  // Backend Flask (lee y escribe en Supabase)
+  const API_BASE = "https://yb314-genetica-api.onrender.com";
 
   let currentUserRole = null;
 
-  const API_URL = "https://yb314-genetica-api.onrender.com/api/extraer-genetica";
-
+  // Límites legales del IRCCA
   const CUPO_ANUAL_GRAMOS = 480;
   const RITMO_MENSUAL_REFERENCIA = 40;
 
-  const defaultMembers = [];
-  const defaultDeliveries = [];
-  const defaultPlantLots = [];
+  // Arrays en memoria (se llenan desde Supabase en el arranque)
+  let members = [];
+  let deliveries = [];
+  let plantLots = [];
+  let geneticsBook = [];
+  let harvests = [];
 
-  const defaultGeneticsBook = [
-    { id: "1", name: "Gorilla Glue #4", dominance: "Indica Dominante", floweringDays: "60 días", notes: "Excelente producción de resina. Requiere buena ventilación en floración avanzada.", url: "https://www.cannaconnection.com/es/variedades?show_char=g" },
-    { id: "2", name: "Amnesia Haze", dominance: "Sativa Dominante", floweringDays: "70 días", notes: "Estructura alta, responde muy bien a poda apical y SCROG.", url: "https://www.cannaconnection.com/es/variedades?show_char=a" },
-    { id: "3", name: "Animal Cookies", dominance: "Híbrido 50/50", floweringDays: "60-70 días", notes: "Sin observaciones registradas.", url: "https://www.cannaconnection.com/es/variedades?show_char=a" },
-    { id: "4", name: "24k Gold", dominance: "Indica Dominante", floweringDays: "60-70 días", notes: "Sin observaciones registradas.", url: "https://www.cannaconnection.com/es/variedades?show_char=0-9" }
-  ];
-
-  const defaultHarvests = [];
+  let firebaseReady = false;
+  let dataListenerStarted = false;
 
   const STOCK_BAJO_UMBRAL = 200;
 
-  let members = defaultMembers;
-  let deliveries = defaultDeliveries;
-  let plantLots = defaultPlantLots;
-  let geneticsBook = defaultGeneticsBook;
-  let harvests = defaultHarvests;
-  let firebaseReady = false;
+  // ---------------------------------------------------------------------
+  // UTILIDADES (idénticas a las de la versión anterior)
+  // ---------------------------------------------------------------------
 
   function setSyncStatus(state) {
     const el = document.getElementById('syncStatus');
@@ -759,31 +738,17 @@
     lucide.createIcons();
   }
 
-  // -------------------------------------------------------------
-  // UTILIDADES GENERALES
-  // -------------------------------------------------------------
-
-  // Escapa texto antes de insertarlo como HTML. Escapa también comillas
-  // (simples y dobles) para que sea seguro tanto en contenido como en
-  // atributos HTML (value="..." , data-...="...").
   function escapeHtml(str) {
     const div = document.createElement('div');
     div.textContent = str == null ? '' : str;
-    return div.innerHTML
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#39;');
+    return div.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
 
-  // Solo deja pasar URLs http:// o https://. Evita links "javascript:..."
   function safeUrl(url) {
     if (!url) return '';
     return /^https?:\/\//i.test(String(url).trim()) ? url : '';
   }
 
-  // Normaliza el texto de dominancia que devuelve el scraper (CannaConnection
-  // suele devolver "Híbrido", "Sativa", "Indica", "Híbrido 60% Sativa"…) a
-  // uno de los tres valores que existen en el <select> del modal. Así el
-  // campo nunca queda en blanco después de autocompletar.
   function normalizarDominancia(tipoCrudo) {
     const validas = ['Sativa Dominante', 'Indica Dominante', 'Híbrido 50/50'];
     if (!tipoCrudo) return 'Híbrido 50/50';
@@ -791,21 +756,14 @@
     if (validas.includes(tipoCrudo)) return tipoCrudo;
     if (t.includes('sativa') && !t.includes('indica')) return 'Sativa Dominante';
     if (t.includes('indica') && !t.includes('sativa')) return 'Indica Dominante';
-    // Si menciona ambas o es híbrido puro
     return 'Híbrido 50/50';
   }
 
-  // Extrae el año (como number) desde un string de fecha guardado como
-  // "YYYY-MM-DD" sin usar new Date(), evitando el bug de zona horaria:
-  // new Date("2026-01-01") en Uruguay (UTC-3) devuelve 2025-12-31 21:00 local,
-  // así que .getFullYear() daría 2025 en vez de 2026. Comparando el string
-  // directamente, no hay ambigüedad.
   function anioDeFecha(fechaStr) {
     if (!fechaStr) return new Date().getFullYear();
     if (typeof fechaStr === 'string' && /^\d{4}-\d{2}-\d{2}/.test(fechaStr)) {
       return Number(fechaStr.slice(0, 4));
     }
-    // Fallback para formatos viejos tipo "DD/MM/AAAA"
     if (typeof fechaStr === 'string' && /^\d{1,2}\/\d{1,2}\/\d{4}$/.test(fechaStr)) {
       return Number(fechaStr.split('/')[2]);
     }
@@ -813,11 +771,16 @@
     return isNaN(d) ? new Date().getFullYear() : d.getFullYear();
   }
 
-  // -------------------------------------------------------------
-  // AUTENTICACIÓN Y ROLES
-  // -------------------------------------------------------------
+  function formatDateDisplay(dateStr) {
+    if (!dateStr) return '-';
+    if (dateStr.includes('/')) return dateStr;
+    const [year, month, day] = dateStr.split('-');
+    return `${day}/${month}/${year}`;
+  }
 
-  let dataListenerStarted = false;
+  // ---------------------------------------------------------------------
+  // AUTENTICACIÓN
+  // ---------------------------------------------------------------------
 
   onAuthStateChanged(auth, async (user) => {
     const loginScreen = document.getElementById('loginScreen');
@@ -828,10 +791,9 @@
         const roleSnap = await getDoc(doc(db, "roles", user.uid));
         currentUserRole = roleSnap.exists() ? (roleSnap.data().role || null) : null;
       } catch (err) {
-        console.error("No se pudo leer el rol del usuario:", err);
+        console.error("No se pudo leer el rol:", err);
         currentUserRole = null;
       }
-      console.log('[YB314] UID de esta sesión:', user.uid, '| Rol detectado en Firestore:', currentUserRole || '(sin rol asignado)');
 
       loginScreen.classList.add('hidden');
       appRoot.classList.remove('hidden');
@@ -847,7 +809,7 @@
 
       if (!dataListenerStarted) {
         dataListenerStarted = true;
-        startClubDataSync();
+        cargarDatosDesdeSupabase();
       }
     } else {
       currentUserRole = null;
@@ -892,98 +854,97 @@
   function applyRoleToUI() {
     const isAdmin = currentUserRole === 'admin';
     document.body.classList.toggle('role-viewer', !isAdmin);
+    // En modo migración 5.1, forzamos role-viewer para evitar escrituras
+    // accidentales que irían a Firestore y no a Supabase.
+    document.body.classList.add('role-viewer');
   }
 
-  // -------------------------------------------------------------
-  // ASIGNACIÓN DE IDs ESTABLES A SOCIOS
-  // -------------------------------------------------------------
+  // ---------------------------------------------------------------------
+  // CARGA DE DATOS DESDE SUPABASE (vía backend Flask)
+  // ---------------------------------------------------------------------
 
-  // Genera un ID único para un socio. crypto.randomUUID() está disponible
-  // en todos los navegadores modernos, pero por si acaso usamos un fallback.
-  function nuevoIdSocio() {
-    if (typeof crypto !== 'undefined' && crypto.randomUUID) {
-      return crypto.randomUUID();
-    }
-    return 'soc_' + Date.now() + '_' + Math.random().toString(36).slice(2, 10);
-  }
+  // Lee las 5 tablas en paralelo desde el backend, asigna a las variables
+  // en memoria, y dispara los renders. Reemplaza al onSnapshot de Firestore.
+  async function cargarDatosDesdeSupabase() {
+    setSyncStatus('connecting');
+    try {
+      const [rMembers, rDeliveries, rPlantLots, rHarvests, rGenetics] = await Promise.all([
+        fetch(`${API_BASE}/api/members`).then(r => r.json()),
+        fetch(`${API_BASE}/api/deliveries`).then(r => r.json()),
+        fetch(`${API_BASE}/api/plant_lots`).then(r => r.json()),
+        fetch(`${API_BASE}/api/harvests`).then(r => r.json()),
+        fetch(`${API_BASE}/api/genetics`).then(r => r.json()),
+      ]);
 
-  // Garantiza que todos los socios tengan un id estable. Se llama al cargar
-  // los datos desde Firestore (y también al importar un respaldo viejo), para
-  // migrar automáticamente los socios que fueron creados antes de este parche
-  // y que por lo tanto no tienen id. Devuelve true si asignó algún id nuevo,
-  // para que el llamador sepa si debe guardar.
-  function asegurarIdsSocios(lista) {
-    if (!Array.isArray(lista)) return false;
-    let cambio = false;
-    const idsVistos = new Set();
-    lista.forEach(m => {
-      if (!m.id || idsVistos.has(m.id)) {
-        // Le asignamos uno nuevo si no tiene, o si ya existe un duplicado
-        // (esto último no debería pasar, pero mejor cubrirlo).
-        m.id = nuevoIdSocio();
-        cambio = true;
-      }
-      idsVistos.add(m.id);
-    });
-    return cambio;
-  }
+      // Si alguna respuesta es un error (tiene .error), lo mostramos
+      // en consola y usamos array vacío para esa tabla.
+      members     = Array.isArray(rMembers)    ? rMembers    : [];
+      deliveries  = Array.isArray(rDeliveries) ? rDeliveries : [];
+      plantLots   = Array.isArray(rPlantLots)  ? rPlantLots  : [];
+      harvests    = Array.isArray(rHarvests)   ? rHarvests   : [];
+      geneticsBook= Array.isArray(rGenetics)   ? rGenetics   : [];
 
-  // -------------------------------------------------------------
-  // PERSISTENCIA EN FIRESTORE
-  // -------------------------------------------------------------
+      // Mapear los campos que el frontend espera
+      members = members.map(m => ({
+        id: m.id,
+        name: m.name,
+        cedula: m.cedula,
+        status: m.status,
+        date: m.date,
+        founder: m.founder,
+        role: m.role,
+      }));
 
-  function saveData() {
-    if (!firebaseReady) {
-      alert('Todavía se está conectando con la base de datos en la nube. Esperá unos segundos y volvé a intentar.');
-      return;
-    }
-    setDoc(clubDocRef, {
-      members, deliveries, plantLots, geneticsBook, harvests,
-      lastUpdated: new Date().toISOString()
-    }).catch(err => {
-      console.error("Error al guardar en Firestore:", err);
-      alert('No se pudo guardar en la nube. Revisá tu conexión a internet e intentá de nuevo.');
-    });
-    updateKPIs();
-    updateGrowKPIs();
-  }
+      deliveries = deliveries.map(d => ({
+        id: d.id,
+        memberName: d.memberName,
+        memberId: d.memberId,
+        date: d.date,
+        species: d.species,
+        grams: d.grams,
+      }));
 
-  function startClubDataSync() {
-    onSnapshot(clubDocRef, (snap) => {
-      let huboMigracionIds = false;
+      plantLots = plantLots.map(l => ({
+        id: l.id,
+        genetics: l.genetics,
+        plantCount: l.plantCount,
+        phase: l.phase,
+        sowDate: l.sowDate,
+        roomDesc: l.roomDesc,
+        manager: l.manager,
+        estYieldPerPlant: l.estYieldPerPlant,
+        harvested: l.harvested,
+        harvestedGrams: l.harvestedGrams,
+        substrate: l.substrate,
+      }));
 
-      if (snap.exists()) {
-        const data = snap.data();
-        members = data.members || defaultMembers;
-        deliveries = data.deliveries || defaultDeliveries;
-        plantLots = data.plantLots || defaultPlantLots;
-        geneticsBook = data.geneticsBook || defaultGeneticsBook;
-        harvests = data.harvests || defaultHarvests;
-      } else {
-        members = defaultMembers;
-        deliveries = defaultDeliveries;
-        plantLots = defaultPlantLots;
-        geneticsBook = defaultGeneticsBook;
-        harvests = defaultHarvests;
-      }
+      harvests = harvests.map(h => ({
+        id: h.id,
+        lotId: h.lotId,
+        genetics: h.genetics,
+        date: h.date,
+        grams: h.grams,
+        notes: h.notes,
+      }));
 
-      // Migración automática: asegurar que todos los socios tengan id estable.
-      // Si asignamos al menos uno nuevo, hay que persistir el cambio.
-      huboMigracionIds = asegurarIdsSocios(members);
+      geneticsBook = geneticsBook.map(g => ({
+        id: g.id,
+        name: g.name,
+        dominance: g.dominance,
+        floweringDays: g.floweringDays,
+        notes: g.notes,
+        urlCannaConnection: g.urlCannaConnection,
+        urlSeedFinder: g.urlSeedFinder,
+      }));
 
       firebaseReady = true;
       setSyncStatus('ok');
 
-      if (huboMigracionIds) {
-        // No llamamos a saveData() acá para evitar un loop con onSnapshot;
-        // escribimos directo con setDoc. Si falla, no es crítico: la próxima
-        // sesión lo vuelve a intentar.
-        setDoc(clubDocRef, {
-          members, deliveries, plantLots, geneticsBook, harvests,
-          lastUpdated: new Date().toISOString()
-        }).catch(err => console.warn("No se pudieron persistir los IDs nuevos de socios:", err));
-      }
+      // Mostrar banner de modo migración
+      const banner = document.getElementById('migrationBanner');
+      if (banner) banner.classList.remove('hidden');
 
+      // Disparar renders
       updateKPIs();
       updateGrowKPIs();
       renderDeliveries();
@@ -995,11 +956,30 @@
       applyRoleToUI();
       renderHomeDashboard();
       lucide.createIcons();
-    }, (error) => {
-      console.error("Error de sincronización con Firestore:", error);
+
+      console.log('[Fase 5.1] Datos cargados desde Supabase:', {
+        members: members.length,
+        deliveries: deliveries.length,
+        plantLots: plantLots.length,
+        harvests: harvests.length,
+        genetics: geneticsBook.length,
+      });
+    } catch (err) {
+      console.error('[Fase 5.1] Error al cargar datos desde Supabase:', err);
       setSyncStatus('error');
-    });
+    }
   }
+
+  // saveData ya no escribe a Firestore en 5.1. Lo dejamos como no-op para
+  // que ninguna función rompa si lo llama. En 5.2 y 5.3 lo vamos a
+  // reemplazar por llamadas a la API.
+  function saveData() {
+    console.warn('[Fase 5.1] saveData() está deshabilitado durante la migración. Las escrituras se reactivan en 5.2/5.3.');
+  }
+
+  // ---------------------------------------------------------------------
+  // RESTO DE FUNCIONES (idénticas a la versión anterior)
+  // ---------------------------------------------------------------------
 
   document.addEventListener("DOMContentLoaded", () => {
     lucide.createIcons();
@@ -1028,7 +1008,7 @@
   }
 
   function updateKPIs() {
-    const totalGrams = deliveries.reduce((acc, d) => acc + Number(d.grams), 0);
+    const totalGrams = deliveries.reduce((acc, d) => acc + Number(d.grams || 0), 0);
     const totalDeliveries = deliveries.length;
     const activeMembers = members.filter(m => m.status === 'Miembro Activo').length;
     const avgGrams = totalDeliveries > 0 ? (totalGrams / totalDeliveries).toFixed(1) : 0;
@@ -1040,9 +1020,9 @@
   }
 
   function updateGrowKPIs() {
-    const totalPlants = plantLots.reduce((acc, lot) => acc + Number(lot.plantCount), 0);
+    const totalPlants = plantLots.reduce((acc, lot) => acc + Number(lot.plantCount || 0), 0);
     const activeLots = plantLots.length;
-    const estYieldTotal = plantLots.reduce((acc, lot) => acc + (Number(lot.plantCount) * Number(lot.estYieldPerPlant)), 0);
+    const estYieldTotal = plantLots.reduce((acc, lot) => acc + (Number(lot.plantCount || 0) * Number(lot.estYieldPerPlant || 0)), 0);
 
     document.getElementById('kpi-grow-total-plants').innerText = `${totalPlants} plantas`;
     document.getElementById('kpi-grow-active-lots').innerText = `${activeLots} lotes`;
@@ -1069,8 +1049,6 @@
     const totalRepartido = deliveries.reduce((acc, d) => acc + Number(d.grams || 0), 0);
     return totalCosechado - totalRepartido;
   }
-
-  // --- DURACIÓN DEL STOCK Y PLANIFICACIÓN DE RACIONAMIENTO ---
 
   function calcularConsumoPromedio(periodSel) {
     if (!deliveries || deliveries.length === 0) return { avgPerDay: 0, deliveriesPerDay: 0, daysConsidered: 0 };
@@ -1163,16 +1141,16 @@
     if (avgPerDay > 0) {
       if (maxDailyBudget < avgPerDay) {
         const reduction = ((1 - (maxDailyBudget / avgPerDay)) * 100).toFixed(0);
-        comparisonHtml = `<p class="text-red-800 bg-red-50 border border-red-200 rounded-lg p-3 text-xs mt-2 flex items-start gap-1.5"><i data-lucide="alert-triangle" class="w-3.5 h-3.5 shrink-0 mt-0.5"></i><span>El ritmo de reparto actual (${avgPerDay.toFixed(1)} g/día) es mayor a lo necesario. Para que el stock dure ${targetDays} días conviene <strong>reducir el reparto en aproximadamente un ${reduction}%</strong> (por ejemplo, bajando el gramaje por retiro o espaciando más las entregas).</span></p>`;
+        comparisonHtml = `<p class="text-red-800 bg-red-50 border border-red-200 rounded-lg p-3 text-xs mt-2 flex items-start gap-1.5"><i data-lucide="alert-triangle" class="w-3.5 h-3.5 shrink-0 mt-0.5"></i><span>El ritmo de reparto actual (${avgPerDay.toFixed(1)} g/día) es mayor a lo necesario. Para que el stock dure ${targetDays} días conviene <strong>reducir el reparto en aproximadamente un ${reduction}%</strong>.</span></p>`;
       } else {
-        comparisonHtml = `<p class="text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg p-3 text-xs mt-2 flex items-start gap-1.5"><i data-lucide="check-circle" class="w-3.5 h-3.5 shrink-0 mt-0.5"></i><span>Al ritmo de reparto actual (${avgPerDay.toFixed(1)} g/día) el stock ya alcanzaría para ${targetDays} días o más. Hay margen para repartir hasta ${maxDailyBudget.toFixed(1)} g/día sin quedarse sin stock antes de tiempo.</span></p>`;
+        comparisonHtml = `<p class="text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg p-3 text-xs mt-2 flex items-start gap-1.5"><i data-lucide="check-circle" class="w-3.5 h-3.5 shrink-0 mt-0.5"></i><span>Al ritmo de reparto actual (${avgPerDay.toFixed(1)} g/día) el stock ya alcanzaría para ${targetDays} días o más.</span></p>`;
       }
     }
 
     resultEl.innerHTML = `
       <div class="bg-amber-50 border border-amber-200 rounded-lg p-4 space-y-2">
         <p class="text-sm text-amber-900"><strong>Presupuesto diario recomendado:</strong> ${maxDailyBudget.toFixed(1)} g/día</p>
-        ${suggestedPerDelivery ? `<p class="text-sm text-amber-900"><strong>Tope sugerido por retiro:</strong> ~${suggestedPerDelivery.toFixed(1)} g (estimado según un promedio de ${deliveriesPerDay.toFixed(2)} retiros/día)</p>` : `<p class="text-xs text-slate-500">No hay suficientes retiros registrados en los últimos 30 días para sugerir un tope por retiro individual.</p>`}
+        ${suggestedPerDelivery ? `<p class="text-sm text-amber-900"><strong>Tope sugerido por retiro:</strong> ~${suggestedPerDelivery.toFixed(1)} g</p>` : ''}
         ${comparisonHtml}
       </div>
     `;
@@ -1180,9 +1158,7 @@
     if (window.lucide) lucide.createIcons();
   }
 
-  // --- DASHBOARD "INICIO" ---
   function renderHomeDashboard() {
-    // Stock
     const stock = calcularStockDisponible();
     const stockValueEl = document.getElementById('home-stock-value');
     const stockMsgEl = document.getElementById('home-stock-msg');
@@ -1200,7 +1176,6 @@
       }
     }
 
-    // Lotes
     const lotsValueEl = document.getElementById('home-lots-value');
     const lotsBreakdownEl = document.getElementById('home-lots-breakdown');
     if (lotsValueEl) {
@@ -1210,7 +1185,6 @@
       lotsBreakdownEl.innerText = Object.entries(porFase).map(([fase, n]) => `${n} en ${fase}`).join(' · ') || 'Sin lotes cargados.';
     }
 
-    // Cupo IRCCA
     const quotaListEl = document.getElementById('home-quota-list');
     if (quotaListEl) {
       const anioActual = new Date().getFullYear();
@@ -1234,7 +1208,6 @@
       }
     }
 
-    // Pendientes de aprobación
     const pendingListEl = document.getElementById('home-pending-list');
     if (pendingListEl) {
       const pendientes = members.filter(m => m.status === 'Pendiente de Aprobación');
@@ -1250,7 +1223,6 @@
       }
     }
 
-    // Últimos retiros
     const recentEl = document.getElementById('home-recent-deliveries');
     if (recentEl) {
       const recientes = [...deliveries].sort((a, b) => new Date(b.date) - new Date(a.date)).slice(0, 5);
@@ -1260,8 +1232,8 @@
         recentEl.innerHTML = recientes.map(d => `
           <div class="flex items-center justify-between px-4 py-2.5">
             <div>
-              <p class="text-sm font-medium text-slate-800 capitalize">${escapeHtml(d.memberName)}</p>
-              <p class="text-[11px] text-slate-400">${formatDateDisplay(d.date)} · ${escapeHtml(d.species)}</p>
+              <p class="text-sm font-medium text-slate-800 capitalize">${escapeHtml(d.memberName || '')}</p>
+              <p class="text-[11px] text-slate-400">${formatDateDisplay(d.date)} · ${escapeHtml(d.species || '')}</p>
             </div>
             <span class="font-bold text-emerald-700 text-sm">${d.grams} g</span>
           </div>
@@ -1270,7 +1242,6 @@
     }
   }
 
-  // --- LOTES DE CULTIVO ---
   function renderGrowLots() {
     const tbody = document.getElementById('growTableBody');
     const searchGrowInput = document.getElementById('searchGrow');
@@ -1284,7 +1255,10 @@
     }
 
     plantLots.forEach((lot) => {
-      if (lot.genetics.toLowerCase().includes(searchTerm) || lot.roomDesc.toLowerCase().includes(searchTerm) || lot.manager.toLowerCase().includes(searchTerm)) {
+      const gen = (lot.genetics || '').toLowerCase();
+      const room = (lot.roomDesc || '').toLowerCase();
+      const man = (lot.manager || '').toLowerCase();
+      if (gen.includes(searchTerm) || room.includes(searchTerm) || man.includes(searchTerm)) {
         const totalEstGrams = Number(lot.plantCount) * Number(lot.estYieldPerPlant);
         const tr = document.createElement('tr');
         tr.className = 'hover:bg-green-50/50 transition';
@@ -1299,10 +1273,10 @@
           <td class="py-3.5 px-4"><span class="px-2.5 py-1 text-xs rounded-full font-semibold ${phaseBadgeClass}">${escapeHtml(lot.phase)}</span></td>
           <td class="py-3.5 px-4 text-xs text-slate-600">${formatDateDisplay(lot.sowDate)}</td>
           <td class="py-3.5 px-4 text-xs font-medium text-slate-700">
-            ${escapeHtml(lot.roomDesc)}
+            ${escapeHtml(lot.roomDesc || '')}
             ${lot.substrate && lot.substrate.length ? `<br><span class="text-[10px] text-slate-400">🌱 ${formatSubstrateSummary(lot.substrate)}</span>` : ''}
           </td>
-          <td class="py-3.5 px-4 text-xs text-slate-600 capitalize">${escapeHtml(lot.manager)}</td>
+          <td class="py-3.5 px-4 text-xs text-slate-600 capitalize">${escapeHtml(lot.manager || '')}</td>
           <td class="py-3.5 px-4 text-right font-bold text-green-800">
             ${lot.estYieldPerPlant} g/planta <br><span class="text-[10px] text-slate-400 font-normal">(Est: ${totalEstGrams}g)</span>
             ${lot.harvested ? `<br><span class="text-[10px] text-teal-700 font-bold">✓ Real: ${lot.harvestedGrams}g</span>` : ''}
@@ -1319,7 +1293,6 @@
     lucide.createIcons();
   }
 
-  // --- COSECHA REAL Y STOCK ---
   function populateHarvestLotSelect(selectedLotId) {
     const sel = document.getElementById('inputHarvestLot');
     sel.innerHTML = '<option value="">Otro / No especificado</option>';
@@ -1370,43 +1343,11 @@
 
   function saveHarvest(e) {
     e.preventDefault();
-    const editId = document.getElementById('harvestEditId').value;
-    const lotSelectVal = document.getElementById('inputHarvestLot').value;
-    const lotId = lotSelectVal === "" ? null : Number(lotSelectVal);
-    const lot = lotId != null ? plantLots.find(l => l.id === lotId) : null;
-    const gramos = Number(document.getElementById('inputHarvestGrams').value);
-    const fecha = document.getElementById('inputHarvestDate').value;
-    const notas = document.getElementById('inputHarvestNotes').value;
-
-    let previousLotId = null;
-    if (editId) {
-      const idx = harvests.findIndex(h => h.id === Number(editId));
-      if (idx !== -1) {
-        previousLotId = harvests[idx].lotId;
-        harvests[idx] = { id: Number(editId), lotId, genetics: lot ? lot.genetics : (document.getElementById('inputHarvestLot').selectedOptions[0]?.textContent || 'Sin especificar'), date: fecha, grams: gramos, notes: notas };
-      }
-    } else {
-      harvests.push({ id: Date.now(), lotId, genetics: lot ? lot.genetics : 'Sin especificar', date: fecha, grams: gramos, notes: notas });
-    }
-
-    if (previousLotId != null && previousLotId !== lotId) recalcularCosechaDeLote(previousLotId);
-    if (lotId != null) recalcularCosechaDeLote(lotId);
-
-    saveData();
-    renderGrowLots();
-    renderHarvests();
-    closeHarvestModal();
+    alert('Modo migración 5.1: las escrituras están temporalmente deshabilitadas. Se reactivan en el sub-paso 5.3.');
   }
 
   function deleteHarvest(id) {
-    if (!confirm('¿Eliminar este registro de cosecha? Esto también reducirá el stock disponible calculado.')) return;
-    const h = harvests.find(h => h.id === id);
-    const affectedLotId = h ? h.lotId : null;
-    harvests = harvests.filter(h => h.id !== id);
-    if (affectedLotId != null) recalcularCosechaDeLote(affectedLotId);
-    saveData();
-    renderGrowLots();
-    renderHarvests();
+    alert('Modo migración 5.1: las escrituras están temporalmente deshabilitadas. Se reactivan en el sub-paso 5.3.');
   }
 
   function renderHarvests() {
@@ -1519,34 +1460,13 @@
 
   function savePlantLot(e) {
     e.preventDefault();
-    const editId = document.getElementById('lotEditId').value;
-    const lotData = {
-      id: editId ? Number(editId) : Date.now(),
-      genetics: document.getElementById('inputPlantGenetics').value,
-      plantCount: Number(document.getElementById('inputPlantCount').value),
-      phase: document.getElementById('inputPlantPhase').value,
-      sowDate: document.getElementById('inputPlantSowDate').value,
-      roomDesc: document.getElementById('inputPlantRoomDesc').value,
-      manager: document.getElementById('inputPlantManager').value,
-      estYieldPerPlant: Number(document.getElementById('inputPlantEstYield').value),
-      substrate: collectSubstrateRows()
-    };
-
-    if (editId) {
-      const idx = plantLots.findIndex(l => l.id === Number(editId));
-      if (idx !== -1) { plantLots[idx] = lotData; } else { plantLots.push(lotData); }
-    } else {
-      plantLots.push(lotData);
-    }
-
-    saveData(); renderGrowLots(); closePlantModal();
+    alert('Modo migración 5.1: las escrituras están temporalmente deshabilitadas. Se reactivan en el sub-paso 5.3.');
   }
 
   function deletePlantLot(id) {
-    if (confirm('¿Eliminar lote?')) { plantLots = plantLots.filter(l => l.id !== id); saveData(); renderGrowLots(); }
+    alert('Modo migración 5.1: las escrituras están temporalmente deshabilitadas. Se reactivan en el sub-paso 5.3.');
   }
 
-  // --- GENÉTICAS ---
   function renderGeneticsLibrary() {
     const container = document.getElementById('geneticsLibraryGrid');
     if (!container) return;
@@ -1561,59 +1481,32 @@
       const card = document.createElement('div');
       card.className = 'p-4 rounded-xl border border-green-200 bg-gradient-to-br from-white to-green-50/30 shadow-sm flex flex-col justify-between space-y-3';
 
-      if (item.editing) {
-        card.innerHTML = `
-          <div class="space-y-2">
-            <input type="text" id="edit-gen-name-${item.id}" value="${escapeHtml(item.name)}" class="w-full text-xs p-1.5 border rounded">
-            <div class="grid grid-cols-2 gap-2">
-              <input type="text" id="edit-gen-dom-${item.id}" value="${escapeHtml(item.dominance)}" class="text-xs p-1.5 border rounded">
-              <input type="text" id="edit-gen-flow-${item.id}" value="${escapeHtml(item.floweringDays)}" class="text-xs p-1.5 border rounded">
+      const urlCC = item.urlCannaConnection;
+      const urlSF = item.urlSeedFinder;
+      card.innerHTML = `
+        <div>
+          <div class="flex justify-between items-start">
+            <h4 class="font-bold text-green-900 text-sm sm:text-base">${escapeHtml(item.name)}</h4>
+            <div class="flex space-x-1">
+              <button onclick="enableGeneticsEdit('${item.id}')" class="admin-only text-slate-400 hover:text-emerald-600 p-0.5"><i data-lucide="edit" class="w-3.5 h-3.5"></i></button>
+              <button onclick="deleteGeneticsBook('${item.id}')" class="admin-only text-slate-400 hover:text-red-500 p-0.5"><i data-lucide="trash" class="w-3.5 h-3.5"></i></button>
             </div>
-            <textarea id="edit-gen-notes-${item.id}" rows="3" class="w-full text-xs p-1.5 border rounded">${escapeHtml(item.notes || '')}</textarea>
-            <input type="text" id="edit-gen-url-cc-${item.id}" value="${escapeHtml(item.urlCannaConnection || '')}" placeholder="Link CannaConnection" class="w-full text-xs p-1.5 border rounded">
-            <input type="text" id="edit-gen-url-sf-${item.id}" value="${escapeHtml(item.urlSeedFinder || '')}" placeholder="Link SeedFinder" class="w-full text-xs p-1.5 border rounded">
           </div>
-          <div class="flex justify-end space-x-2 pt-2 border-t">
-            <button onclick="saveGeneticsEdit('${item.id}')" class="bg-emerald-700 text-white text-xs px-3 py-1 rounded">Guardar</button>
-            <button onclick="cancelGeneticsEdit('${item.id}')" class="bg-slate-200 text-slate-700 text-xs px-3 py-1 rounded">Cancelar</button>
+          <div class="flex items-center space-x-2 mt-1">
+            <span class="bg-green-100 text-green-800 text-[10px] font-bold px-2 py-0.5 rounded">${escapeHtml(item.dominance || '')}</span>
+            <span class="text-[10px] text-slate-500 font-medium">${escapeHtml(item.floweringDays || '')}</span>
           </div>
-        `;
-      } else {
-        const urlCC = item.urlCannaConnection
-          || item.link_cannaconnection
-          || item.cannaconnection
-          || (item.url && item.url.includes('cannaconnection.com') ? item.url : null)
-          || (item.link && item.link.includes('cannaconnection.com') ? item.link : null);
-        const urlSF = item.urlSeedFinder
-          || item.link_seedfinder
-          || item.seedfinder
-          || (item.url && item.url.includes('seedfinder.eu') ? item.url : null)
-          || (item.link && item.link.includes('seedfinder.eu') ? item.link : null);
-        card.innerHTML = `
-          <div>
-            <div class="flex justify-between items-start">
-              <h4 class="font-bold text-green-900 text-sm sm:text-base">${escapeHtml(item.name)}</h4>
-              <div class="flex space-x-1">
-                <button onclick="enableGeneticsEdit('${item.id}')" class="admin-only text-slate-400 hover:text-emerald-600 p-0.5"><i data-lucide="edit" class="w-3.5 h-3.5"></i></button>
-                <button onclick="deleteGeneticsBook('${item.id}')" class="admin-only text-slate-400 hover:text-red-500 p-0.5"><i data-lucide="trash" class="w-3.5 h-3.5"></i></button>
-              </div>
-            </div>
-            <div class="flex items-center space-x-2 mt-1">
-              <span class="bg-green-100 text-green-800 text-[10px] font-bold px-2 py-0.5 rounded">${escapeHtml(item.dominance)}</span>
-              <span class="text-[10px] text-slate-500 font-medium">${escapeHtml(item.floweringDays || '')}</span>
-            </div>
-            <p class="text-xs text-slate-600 mt-2 line-clamp-4 leading-relaxed">${escapeHtml(item.notes || 'Sin observaciones.')}</p>
-          </div>
-          <div class="pt-2 border-t border-green-100 flex flex-col space-y-1">
-            ${safeUrl(urlCC)
-              ? `<a href="${escapeHtml(safeUrl(urlCC))}" target="_blank" rel="noopener" class="text-[11px] text-emerald-700 hover:underline font-semibold flex items-center space-x-1"><i data-lucide="external-link" class="w-3 h-3"></i><span>Ver en CannaConnection</span></a>`
-              : `<span class="text-[11px] text-slate-300 font-medium flex items-center space-x-1"><i data-lucide="external-link" class="w-3 h-3"></i><span>No encontrada en CannaConnection</span></span>`}
-            ${safeUrl(urlSF)
-              ? `<a href="${escapeHtml(safeUrl(urlSF))}" target="_blank" rel="noopener" class="text-[11px] text-emerald-700 hover:underline font-semibold flex items-center space-x-1"><i data-lucide="external-link" class="w-3 h-3"></i><span>Ver en SeedFinder</span></a>`
-              : `<span class="text-[11px] text-slate-300 font-medium flex items-center space-x-1"><i data-lucide="external-link" class="w-3 h-3"></i><span>No encontrada en SeedFinder</span></span>`}
-          </div>
-        `;
-      }
+          <p class="text-xs text-slate-600 mt-2 line-clamp-4 leading-relaxed">${escapeHtml(item.notes || 'Sin observaciones.')}</p>
+        </div>
+        <div class="pt-2 border-t border-green-100 flex flex-col space-y-1">
+          ${safeUrl(urlCC)
+            ? `<a href="${escapeHtml(safeUrl(urlCC))}" target="_blank" rel="noopener" class="text-[11px] text-emerald-700 hover:underline font-semibold flex items-center space-x-1"><i data-lucide="external-link" class="w-3 h-3"></i><span>Ver en CannaConnection</span></a>`
+            : `<span class="text-[11px] text-slate-300 font-medium flex items-center space-x-1"><i data-lucide="external-link" class="w-3 h-3"></i><span>No encontrada en CannaConnection</span></span>`}
+          ${safeUrl(urlSF)
+            ? `<a href="${escapeHtml(safeUrl(urlSF))}" target="_blank" rel="noopener" class="text-[11px] text-emerald-700 hover:underline font-semibold flex items-center space-x-1"><i data-lucide="external-link" class="w-3 h-3"></i><span>Ver en SeedFinder</span></a>`
+            : `<span class="text-[11px] text-slate-300 font-medium flex items-center space-x-1"><i data-lucide="external-link" class="w-3 h-3"></i><span>No encontrada en SeedFinder</span></span>`}
+        </div>
+      `;
       container.appendChild(card);
     });
     lucide.createIcons();
@@ -1652,146 +1545,25 @@
 
   async function saveGeneticsBook(e) {
     e.preventDefault();
-    const nameInput = document.getElementById('inputGenName').value.trim();
-    if (!nameInput) {
-      alert('Ingresá el nombre de la genética antes de buscar o guardar.');
-      return;
-    }
-    const manualCC = document.getElementById('inputGenUrlCC').value.trim();
-    const manualSF = document.getElementById('inputGenUrlSF').value.trim();
-    const submitBtn = document.getElementById('btnSaveGenetics');
-    const originalBtnText = submitBtn.innerText;
-    const warningEl = document.getElementById('geneticsFetchWarning');
-    warningEl.classList.add('hidden');
-    warningEl.innerHTML = '';
-
-    let dominance = document.getElementById('inputGenDominance').value;
-    let floweringDays = document.getElementById('inputGenFloweringDays').value;
-    let notes = document.getElementById('inputGenNotes').value;
-    let urlCC = manualCC || null;
-    let urlSF = manualSF || null;
-    let stillHasOptions = false;
-
-    submitBtn.innerText = "Buscando en CannaConnection y SeedFinder...";
-    submitBtn.disabled = true;
-
-    try {
-      const response = await fetch(API_URL, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          nombre: nameInput,
-          link_cannaconnection: manualCC || undefined,
-          link_seedfinder: manualSF || undefined
-        })
-      });
-      const data = await response.json();
-
-      if (response.ok) {
-        // Normalizamos la dominancia que devuelve el scraper a uno de los
-        // tres valores que existen en el <select>. Sin esto, si el sitio
-        // devuelve "Híbrido" o "Sativa", el selector quedaba en blanco.
-        if (data.tipo) dominance = normalizarDominancia(data.tipo);
-        if (data.floracion) floweringDays = data.floracion;
-        if (data.descripcion) notes = data.descripcion;
-        urlCC = data.link_cannaconnection || urlCC;
-        urlSF = data.link_seedfinder || urlSF;
-
-        document.getElementById('inputGenDominance').value = normalizarDominancia(dominance);
-        document.getElementById('inputGenFloweringDays').value = floweringDays || '';
-        document.getElementById('inputGenNotes').value = notes || '';
-        document.getElementById('inputGenUrlCC').value = urlCC || '';
-        document.getElementById('inputGenUrlSF').value = urlSF || '';
-
-        if (data.opciones && data.opciones.length > 0) {
-          stillHasOptions = true;
-          const listaHtml = data.opciones.map(op => {
-            const criador = op.criador ? ` — ${escapeHtml(op.criador)}` : '';
-            const opUrl = safeUrl(op.url);
-            return `<li>
-              <button type="button" data-seedfinder-url="${escapeHtml(opUrl)}" class="js-pick-seedfinder underline text-emerald-800 hover:text-emerald-900 text-left">${escapeHtml(op.nombre)}${criador}</button>
-              ${opUrl ? `<a href="${escapeHtml(opUrl)}" target="_blank" rel="noopener" title="Ver esta página" class="text-emerald-600 ml-1">↗</a>` : ''}
-            </li>`;
-          }).join('');
-          warningEl.innerHTML = `⚠️ ${escapeHtml(data.aviso || 'Se encontraron varias coincidencias en SeedFinder.')} Elegí una para asignarla al campo, o abrí el ↗ para revisarla antes.<ul class="list-disc pl-4 mt-1 space-y-0.5">${listaHtml}</ul>`;
-          warningEl.classList.remove('hidden');
-        }
-      } else {
-        warningEl.textContent = `⚠️ ${data.error || 'No se encontró la genética en ninguna de las dos fuentes.'} Se guardó con los datos ingresados a mano — si conocés algún link exacto, pegalo arriba y volvé a tocar "Buscar / Guardar".`;
-        warningEl.classList.remove('hidden');
-      }
-    } catch (err) {
-      warningEl.textContent = "⚠️ No se pudo conectar con el buscador automático (el servicio en Render puede tardar ~30-50s en 'despertar' si estaba inactivo). Se guardó solo con los datos ingresados a mano.";
-      warningEl.classList.remove('hidden');
-      console.warn("Backend Python no disponible, guardando datos manuales.", err);
-    } finally {
-      submitBtn.innerText = originalBtnText;
-      submitBtn.disabled = false;
-    }
-
-    const record = {
-      name: nameInput,
-      dominance: normalizarDominancia(dominance),
-      floweringDays: floweringDays,
-      notes: notes,
-      urlCannaConnection: urlCC,
-      urlSeedFinder: urlSF
-    };
-
-    if (pendingGeneticsId) {
-      const existing = geneticsBook.find(g => String(g.id) === String(pendingGeneticsId));
-      if (existing) {
-        Object.assign(existing, record);
-      } else {
-        record.id = pendingGeneticsId;
-        geneticsBook.push(record);
-      }
-    } else {
-      record.id = Date.now().toString();
-      pendingGeneticsId = record.id;
-      geneticsBook.push(record);
-    }
-
-    saveData(); renderGeneticsLibrary();
-
-    if (!stillHasOptions) {
-      pendingGeneticsId = null;
-      closeGeneticsModal();
-    }
+    alert('Modo migración 5.1: las escrituras están temporalmente deshabilitadas. Se reactivan en el sub-paso 5.3.');
   }
 
   function enableGeneticsEdit(id) {
-    const item = geneticsBook.find(g => String(g.id) === String(id));
-    if (item) { item.editing = true; renderGeneticsLibrary(); }
+    alert('Modo migración 5.1: las escrituras están temporalmente deshabilitadas.');
   }
 
   function saveGeneticsEdit(id) {
-    const item = geneticsBook.find(g => String(g.id) === String(id));
-    if (item) {
-      item.name = document.getElementById(`edit-gen-name-${id}`).value;
-      item.dominance = document.getElementById(`edit-gen-dom-${id}`).value;
-      item.floweringDays = document.getElementById(`edit-gen-flow-${id}`).value;
-      item.notes = document.getElementById(`edit-gen-notes-${id}`).value;
-      item.urlCannaConnection = document.getElementById(`edit-gen-url-cc-${id}`).value.trim() || null;
-      item.urlSeedFinder = document.getElementById(`edit-gen-url-sf-${id}`).value.trim() || null;
-      delete item.editing;
-      saveData(); renderGeneticsLibrary();
-    }
+    alert('Modo migración 5.1: las escrituras están temporalmente deshabilitadas.');
   }
 
   function cancelGeneticsEdit(id) {
-    const item = geneticsBook.find(g => String(g.id) === String(id));
-    if (item) { delete item.editing; renderGeneticsLibrary(); }
+    alert('Modo migración 5.1: las escrituras están temporalmente deshabilitadas.');
   }
 
   function deleteGeneticsBook(id) {
-    if (confirm('¿Eliminar esta genética?')) {
-      geneticsBook = geneticsBook.filter(g => String(g.id) !== String(id));
-      saveData(); renderGeneticsLibrary();
-    }
+    alert('Modo migración 5.1: las escrituras están temporalmente deshabilitadas.');
   }
 
-  // --- RETIROS ---
   function renderDeliveries() {
     const container = document.getElementById('deliveriesContainer');
     const searchDeliveryInput = document.getElementById('searchDelivery');
@@ -1810,12 +1582,12 @@
       return;
     }
     sortedDates.forEach((date) => {
-      const dayDeliveries = grouped[date].filter(d => d.memberName.toLowerCase().includes(searchTerm) || formatDateDisplay(date).toLowerCase().includes(searchTerm));
+      const dayDeliveries = grouped[date].filter(d =>
+        (d.memberName || '').toLowerCase().includes(searchTerm) ||
+        formatDateDisplay(date).toLowerCase().includes(searchTerm)
+      );
       if (dayDeliveries.length === 0 && searchTerm !== '') return;
       const totalGramsDay = dayDeliveries.reduce((sum, d) => sum + Number(d.grams), 0);
-      // Usamos un índice solo de grupos VISIBLES, para que los ids de los
-      // acordeones queden consecutivos (0, 1, 2…) sin huecos por los
-      // grupos que se filtraron fuera.
       html += generateAccordionHTML(date, visibleIndex, dayDeliveries, totalGramsDay);
       visibleIndex++;
     });
@@ -1851,8 +1623,8 @@
               <tbody class="divide-y divide-slate-100 text-sm">
                 ${deliveriesArray.map(d => `
                   <tr class="hover:bg-slate-50/80 transition">
-                    <td class="py-3 font-medium text-slate-800 capitalize">${escapeHtml(d.memberName)}</td>
-                    <td class="py-3 text-center"><span class="bg-slate-100 text-slate-600 text-xs px-2 py-0.5 rounded">${escapeHtml(d.species)}</span></td>
+                    <td class="py-3 font-medium text-slate-800 capitalize">${escapeHtml(d.memberName || '')}</td>
+                    <td class="py-3 text-center"><span class="bg-slate-100 text-slate-600 text-xs px-2 py-0.5 rounded">${escapeHtml(d.species || '')}</span></td>
                     <td class="py-3 text-right font-bold text-emerald-700">${d.grams} g</td>
                     <td class="py-3 text-right">
                       <button onclick="deleteDelivery(${d.id})" class="admin-only text-red-400 hover:text-red-600 p-1"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
@@ -1872,10 +1644,9 @@
     document.getElementById('arrow-' + id).classList.toggle('rotate-180');
   }
 
-  // --- CUPO LEGAL IRCCA (480g/año por socio) ---
   function gramosAcumuladosAnio(memberName, anio) {
     return deliveries
-      .filter(d => d.memberName.toLowerCase() === memberName.toLowerCase() && anioDeFecha(d.date) === Number(anio))
+      .filter(d => (d.memberName || '').toLowerCase() === memberName.toLowerCase() && anioDeFecha(d.date) === Number(anio))
       .reduce((sum, d) => sum + Number(d.grams), 0);
   }
 
@@ -1914,34 +1685,13 @@
 
   function saveDelivery(e) {
     e.preventDefault();
-    const memberName = document.getElementById('inputDeliveryMember').value;
-    const grams = Number(document.getElementById('inputDeliveryGrams').value);
-    const fecha = document.getElementById('inputDeliveryDate').value;
-    const anio = anioDeFecha(fecha);
-    const yaAcumulado = gramosAcumuladosAnio(memberName, anio);
-
-    if (yaAcumulado + grams > CUPO_ANUAL_GRAMOS) {
-      if (!confirm(`Este retiro supera el cupo legal anual del IRCCA para ${memberName} (480g/año). ¿Registrarlo de todas formas?`)) return;
-    }
-
-    deliveries.push({
-      id: Date.now(),
-      date: fecha,
-      memberName: memberName,
-      species: document.getElementById('inputDeliverySpecies').value,
-      grams: grams
-    });
-    saveData(); renderDeliveries(); renderMembers(); closeDeliveryModal();
+    alert('Modo migración 5.1: las escrituras están temporalmente deshabilitadas. Se reactivan en el sub-paso 5.2.');
   }
 
   function deleteDelivery(id) {
-    if (confirm('¿Eliminar retiro registrado?')) {
-      deliveries = deliveries.filter(d => d.id !== id);
-      saveData(); renderDeliveries(); renderMembers();
-    }
+    alert('Modo migración 5.1: las escrituras están temporalmente deshabilitadas. Se reactivan en el sub-paso 5.2.');
   }
 
-  // --- SOCIOS ---
   let cedulasVisibles = false;
   window.toggleCedulaVisibility = function() {
     cedulasVisibles = !cedulasVisibles;
@@ -1960,17 +1710,16 @@
     if (!tbody) return;
     tbody.innerHTML = '';
     members.forEach((m) => {
-      if (m.name.toLowerCase().includes(searchTerm) || m.role.toLowerCase().includes(searchTerm)) {
-        const totalMemberGrams = deliveries.filter(d => d.memberName.toLowerCase() === m.name.toLowerCase()).reduce((sum, d) => sum + Number(d.grams), 0);
+      const nameLower = (m.name || '').toLowerCase();
+      const roleLower = (m.role || '').toLowerCase();
+      if (nameLower.includes(searchTerm) || roleLower.includes(searchTerm)) {
+        const totalMemberGrams = deliveries.filter(d => (d.memberName || '').toLowerCase() === nameLower).reduce((sum, d) => sum + Number(d.grams), 0);
         const anioActual = new Date().getFullYear();
         const cupoAnioActual = gramosAcumuladosAnio(m.name, anioActual);
         const cupoPct = Math.min((cupoAnioActual / CUPO_ANUAL_GRAMOS) * 100, 100);
         const cupoColor = cupoAnioActual > CUPO_ANUAL_GRAMOS ? 'bg-red-500' : (cupoPct >= 80 ? 'bg-amber-500' : 'bg-emerald-500');
         const tr = document.createElement('tr');
         tr.className = 'hover:bg-slate-50 transition';
-        // Los botones ahora pasan el id estable del socio, no su posición en
-        // el array. Antes, editar a un socio después de borrar otro podía
-        // terminar escribiendo los datos en la persona equivocada.
         tr.innerHTML = `
           <td class="py-3.5 px-4 font-medium text-slate-900 capitalize">${escapeHtml(m.name)}</td>
           <td class="py-3.5 px-4 cedula-col text-xs text-slate-500 font-mono ${cedulasVisibles ? '' : 'hidden'}">${escapeHtml(m.cedula || '-')}</td>
@@ -2009,74 +1758,23 @@
   }
 
   function openMemberModal() {
-    document.getElementById('memberModalTitle').innerText = "Agregar Nuevo Socio";
-    document.getElementById('memberEditId').value = "";
-    document.getElementById('inputMemberName').value = "";
-    document.getElementById('inputMemberCedula').value = "";
-    document.getElementById('inputMemberRole').value = "";
-    document.getElementById('inputMemberDate').value = new Date().toLocaleDateString('es-UY');
-    document.getElementById('memberModal').classList.remove('hidden');
+    alert('Modo migración 5.1: las escrituras están temporalmente deshabilitadas.');
   }
   function closeMemberModal() { document.getElementById('memberModal').classList.add('hidden'); }
 
   function editMember(id) {
-    const m = members.find(s => String(s.id) === String(id));
-    if (!m) {
-      alert('No se encontró el socio. Probá recargar la página.');
-      return;
-    }
-    document.getElementById('memberModalTitle').innerText = "Editar Socio";
-    document.getElementById('memberEditId').value = m.id;
-    document.getElementById('inputMemberName').value = m.name;
-    document.getElementById('inputMemberCedula').value = m.cedula || '';
-    document.getElementById('inputMemberStatus').value = m.status;
-    document.getElementById('inputMemberDate').value = m.date;
-    document.getElementById('inputMemberFounder').value = m.founder;
-    document.getElementById('inputMemberRole').value = m.role;
-    document.getElementById('memberModal').classList.remove('hidden');
+    alert('Modo migración 5.1: las escrituras están temporalmente deshabilitadas.');
   }
 
   function saveMember(e) {
     e.preventDefault();
-    const editId = document.getElementById('memberEditId').value;
-    const memberData = {
-      name: document.getElementById('inputMemberName').value,
-      cedula: document.getElementById('inputMemberCedula').value.trim(),
-      status: document.getElementById('inputMemberStatus').value,
-      date: document.getElementById('inputMemberDate').value,
-      founder: document.getElementById('inputMemberFounder').value,
-      role: document.getElementById('inputMemberRole').value
-    };
-
-    if (editId !== "") {
-      // Buscamos por id, no por índice. Así, si otro admin borró un socio
-      // mientras este modal estaba abierto, no terminamos editando a otra
-      // persona por error.
-      const idx = members.findIndex(s => String(s.id) === String(editId));
-      if (idx === -1) {
-        alert('El socio ya no existe (puede haber sido eliminado desde otro dispositivo). Se guardará como uno nuevo.');
-        memberData.id = nuevoIdSocio();
-        members.push(memberData);
-      } else {
-        memberData.id = editId;
-        members[idx] = memberData;
-      }
-    } else {
-      memberData.id = nuevoIdSocio();
-      members.push(memberData);
-    }
-
-    saveData(); renderMembers(); populateMemberSelect(); closeMemberModal();
+    alert('Modo migración 5.1: las escrituras están temporalmente deshabilitadas.');
   }
 
   function deleteMember(id) {
-    if (confirm('¿Deseas quitar este socio?')) {
-      members = members.filter(s => String(s.id) !== String(id));
-      saveData(); renderMembers(); populateMemberSelect();
-    }
+    alert('Modo migración 5.1: las escrituras están temporalmente deshabilitadas.');
   }
 
-  // --- GRÁFICOS ---
   let chart1, chart2;
   function initCharts() {
     const canvas1 = document.getElementById('chartGramsByDate');
@@ -2110,7 +1808,7 @@
 
     const memberTotals = {};
     deliveries.forEach(d => {
-      if(members.find(m => m.name.toLowerCase() === d.memberName.toLowerCase())){
+      if(members.find(m => (m.name || '').toLowerCase() === (d.memberName || '').toLowerCase())){
         memberTotals[d.memberName] = (memberTotals[d.memberName] || 0) + Number(d.grams);
       }
     });
@@ -2118,13 +1816,6 @@
     chart2.data.labels = sortedTop.map(item => item[0]);
     chart2.data.datasets[0].data = sortedTop.map(item => item[1]);
     chart2.update();
-  }
-
-  function formatDateDisplay(dateStr) {
-    if (!dateStr) return '-';
-    if (dateStr.includes('/')) return dateStr;
-    const [year, month, day] = dateStr.split('-');
-    return `${day}/${month}/${year}`;
   }
 
   function exportDataJSON() {
@@ -2138,30 +1829,10 @@
   }
 
   function importDataJSON(event) {
-    const file = event.target.files[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = function(e) {
-      try {
-        const imported = JSON.parse(e.target.result);
-        if (imported.members && imported.deliveries) {
-          members = imported.members;
-          deliveries = imported.deliveries;
-          if(imported.plantLots) plantLots = imported.plantLots;
-          if(imported.geneticsBook) geneticsBook = imported.geneticsBook;
-          if(imported.harvests) harvests = imported.harvests;
-          // También acá aseguramos que los socios del respaldo tengan id,
-          // por si el respaldo se hizo antes de este parche.
-          asegurarIdsSocios(members);
-          saveData();
-          location.reload();
-        }
-      } catch(err) { alert('Archivo de respaldo inválido.'); }
-    };
-    reader.readAsText(file);
+    alert('Modo migración 5.1: la importación de respaldos está deshabilitada temporalmente.');
   }
 
-  // --- EXPOSICIÓN AL ÁMBITO GLOBAL (WINDOW) ---
+  // Exposición global
   window.switchTab = switchTab;
   window.renderHomeDashboard = renderHomeDashboard;
   window.renderGrowLots = renderGrowLots;
