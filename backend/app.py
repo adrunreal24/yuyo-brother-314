@@ -5,6 +5,7 @@ from flask_cors import CORS
 
 from scraper_cannaconnection import buscar_y_extraer_genetica, extraer_desde_url as extraer_desde_url_cc
 from scraper_seedfinder import buscar_en_seedfinder, extraer_desde_url as extraer_desde_url_sf
+from supabase_client import hay_conexion
 
 app = Flask(__name__)
 CORS(app)
@@ -148,6 +149,15 @@ def salud():
     para verificar el despliegue en Render y para el monitor de UptimeRobot)."""
     return jsonify({"status": "ok"})
 
-
+@app.route("/api/supabase-test", methods=["GET"])
+def supabase_test():
+    """
+    Endpoint de verificación: confirma que el backend se puede conectar
+    a Supabase. Se usa solo para test de Fase 3.2. En el futuro se puede
+    borrar o dejar como diagnóstico.
+    """
+    ok, mensaje = hay_conexion()
+    return jsonify({"conectado": ok, "detalle": mensaje}), (200 if ok else 500)
+    
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=5000, debug=True)
