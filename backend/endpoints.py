@@ -13,6 +13,12 @@ Diseño:
       500 → error interno (Supabase caído, credenciales mal, etc.)
   - Todos los endpoints usan service_role key, así que RLS no bloquea.
     Esto es seguro porque el backend es el único que tiene esa key.
+
+Nota sobre supabase-py:
+  En la librería de Python (a diferencia del SDK de JavaScript), NO se
+  puede encadenar .select() después de .insert() ni después de .update().
+  Por eso, cuando necesitamos devolver la fila con su join embebido,
+  hacemos el INSERT/UPDATE primero y luego un SELECT por id.
 """
 
 from flask import jsonify, request
@@ -49,8 +55,7 @@ def _manejar_excepcion(e, contexto=""):
 
 def _fila_member_a_dict(fila):
     """Convierte la fila de Supabase (snake_case) al formato que espera
-    el frontend (camelCase). Así el frontend no tiene que cambiar cuando
-    migremos de Firestore a Supabase."""
+    el frontend (camelCase)."""
     return {
         "id": fila.get("id"),
         "name": fila.get("name"),
@@ -65,8 +70,7 @@ def _fila_member_a_dict(fila):
 
 def _dict_a_fila_member(datos):
     """Convierte el formato del frontend (camelCase) al de Supabase
-    (snake_case). Solo pasa los campos que existen, para no romper con
-    campos extra."""
+    (snake_case). Solo pasa los campos que existen."""
     fila = {}
     if "name" in datos: fila["name"] = datos["name"]
     if "cedula" in datos: fila["cedula"] = datos["cedula"]
@@ -104,6 +108,21 @@ def _dict_a_fila_delivery(datos):
     if "species" in datos: fila["species"] = datos["species"]
     if "grams" in datos: fila["grams"] = datos["grams"]
     return fila
+
+
+def _leer_delivery_con_join(delivery_id):
+    """Lee un retiro puntual trayendo el nombre del socio. Se usa después
+    de INSERT o UPDATE para devolver la respuesta completa al frontend."""
+    res = (
+        get_client()
+        .table("deliveries")
+        .select("*, members(name)")
+        .eq("id", delivery_id)
+        .execute()
+    )
+    if not res.data:
+        return None
+    return _fila_delivery_a_dict(res.data[0])
 
 
 # ---------------------------------------------------------------------
@@ -164,12 +183,6 @@ def registrar_endpoints(app):
     # ================================================================
     # DELIVERIES (retiros)
     # ================================================================
-    # Esta tabla tiene una relación con members. Al crear un retiro,
-    # hay que enviar 'member_id' (UUID del socio). Al leer, pedimos a
-    # Supabase que traiga también el nombre del socio en la misma
-    # consulta usando la sintaxis de join embebido:
-    #     .select("*, members(name)")
-    # Eso devuelve cada delivery con un sub-objeto {"members": {"name": "..."}}.
 
     @app.route("/api/deliveries", methods=["GET"])
     def listar_deliveries():
@@ -188,8 +201,6 @@ def registrar_endpoints(app):
     @app.route("/api/deliveries", methods=["POST"])
     def crear_delivery():
         datos = request.json or {}
-        # Validaciones básicas antes de tocar Supabase, para dar un error
-        # claro al cliente en vez de un 500 genérico.
         if not datos.get("memberId"):
             return _respuesta_error("El campo 'memberId' es obligatorio.", 400)
         if not datos.get("date"):
@@ -198,18 +209,17 @@ def registrar_endpoints(app):
             return _respuesta_error("El campo 'grams' es obligatorio.", 400)
         try:
             fila = _dict_a_fila_delivery(datos)
-            # Pedimos el join en el insert también, para que la respuesta
-            # ya venga con memberName y no haya que hacer otra consulta.
-            res = (
-                get_client()
-                .table("deliveries")
-                .insert(fila)
-                .select("*, members(name)")
-                .execute()
-            )
+            # supabase-py no permite encadenar .select() al .insert().
+            # Hacemos el insert y después un select por id para traer el
+            # nombre del socio junto con el retiro.
+            res = get_client().table("deliveries").insert(fila).execute()
             if not res.data:
                 return _respuesta_error("No se pudo crear el retiro.", 500)
-            return jsonify(_fila_delivery_a_dict(res.data[0])), 201
+            nuevo_id = res.data[0]["id"]
+            delivery_completo = _leer_delivery_con_join(nuevo_id)
+            if not delivery_completo:
+                return _respuesta_error("No se pudo leer el retiro recién creado.", 500)
+            return jsonify(delivery_completo), 201
         except Exception as e:
             return _manejar_excepcion(e, "crear_delivery")
 
@@ -223,12 +233,14 @@ def registrar_endpoints(app):
                 .table("deliveries")
                 .update(fila)
                 .eq("id", delivery_id)
-                .select("*, members(name)")
                 .execute()
             )
             if not res.data:
                 return _respuesta_error("Retiro no encontrado.", 404)
-            return jsonify(_fila_delivery_a_dict(res.data[0]))
+            delivery_completo = _leer_delivery_con_join(delivery_id)
+            if not delivery_completo:
+                return _respuesta_error("No se pudo leer el retiro actualizado.", 500)
+            return jsonify(delivery_completo)
         except Exception as e:
             return _manejar_excepcion(e, "actualizar_delivery")
 
