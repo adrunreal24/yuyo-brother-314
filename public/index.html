@@ -21,7 +21,6 @@
 </head>
 <body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col antialiased">
 
-  <!-- PANTALLA DE LOGIN -->
   <div id="loginScreen" class="fixed inset-0 bg-emerald-950 flex items-center justify-center p-4 z-[100]">
     <div class="bg-white rounded-xl shadow-2xl max-w-sm w-full p-6 sm:p-8">
       <div class="flex flex-col items-center mb-6">
@@ -116,7 +115,7 @@
     <div id="migrationBanner" class="hidden bg-blue-50 border-l-4 border-blue-400 rounded-r-xl p-3 mb-4 flex items-start gap-2">
       <i data-lucide="info" class="w-4 h-4 text-blue-600 shrink-0 mt-0.5"></i>
       <p class="text-xs text-blue-800 font-medium">
-        <strong>Modo migración (Fase 5.1):</strong> el panel está leyendo datos desde Supabase. Los botones de crear/editar/borrar están temporalmente deshabilitados para evitar inconsistencias hasta completar la migración. Podés navegar y verificar que todos los datos reales aparezcan correctamente.
+        <strong>Modo migración (Fase 5.2):</strong> el panel lee datos desde Supabase y ya permite crear/editar/borrar <strong>socios</strong>. Los botones de retiros, lotes, cosechas y genéticas siguen deshabilitados hasta el sub-paso 5.3.
       </p>
     </div>
 
@@ -424,7 +423,6 @@
 
   </main>
 
-  <!-- MODAL: REGISTRAR LOTE -->
   <div id="plantModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4 z-50 hidden overflow-y-auto">
     <div class="bg-white rounded-xl shadow-2xl max-w-lg w-full overflow-hidden border-2 border-green-600 my-auto">
       <div class="bg-green-800 px-6 py-4 text-white flex justify-between items-center">
@@ -488,7 +486,6 @@
     </div>
   </div>
 
-  <!-- MODAL: COSECHA -->
   <div id="harvestModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4 z-50 hidden overflow-y-auto">
     <div class="bg-white rounded-xl shadow-2xl max-w-md w-full overflow-hidden border-2 border-teal-600 my-auto">
       <div class="bg-teal-800 px-6 py-4 text-white flex justify-between items-center">
@@ -529,7 +526,6 @@
     </div>
   </div>
 
-  <!-- MODAL: GENÉTICA -->
   <div id="geneticsModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4 z-50 hidden overflow-y-auto">
     <div class="bg-white rounded-xl shadow-2xl max-w-md w-full overflow-hidden border-2 border-emerald-700 my-auto">
       <div class="bg-emerald-900 px-6 py-4 text-white flex justify-between items-center">
@@ -578,7 +574,6 @@
     </div>
   </div>
 
-  <!-- MODAL: RETIRO -->
   <div id="deliveryModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4 z-50 hidden overflow-y-auto">
     <div class="bg-white rounded-xl shadow-2xl max-w-md w-full overflow-hidden my-auto">
       <div class="bg-emerald-800 px-6 py-4 text-white flex justify-between items-center">
@@ -617,7 +612,6 @@
     </div>
   </div>
 
-  <!-- MODAL: SOCIO -->
   <div id="memberModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4 z-50 hidden overflow-y-auto">
     <div class="bg-white rounded-xl shadow-2xl max-w-md w-full overflow-hidden my-auto">
       <div class="bg-emerald-800 px-6 py-4 text-white flex justify-between items-center">
@@ -671,13 +665,12 @@
 
 <script type="module">
   // =====================================================================
-  // Fase 5.1: el panel ahora LEE desde Supabase (a través del backend Flask).
-  // Las ESCRITURAS siguen yendo a Firestore por ahora (se migran en 5.2/5.3).
-  // Firebase Auth se mantiene intacto para el login.
+  // FASE 5.2: lecturas + escrituras de SOCIOS contra Supabase.
+  // Retiros, lotes, cosechas y genéticas siguen bloqueados hasta 5.3.
   // =====================================================================
 
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-  import { getFirestore, doc, setDoc, getDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+  import { getFirestore, doc, getDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
   import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
 
   const firebaseConfig = {
@@ -693,20 +686,13 @@
   const db = getFirestore(app);
   const auth = getAuth(app);
 
-  // Documento de Firestore (solo se sigue usando para leer roles y
-  // para las escrituras durante 5.1; en 5.3 se deja de usar del todo)
-  const clubDocRef = doc(db, "clubData", "yb314");
-
-  // Backend Flask (lee y escribe en Supabase)
   const API_BASE = "https://yb314-genetica-api.onrender.com";
 
   let currentUserRole = null;
 
-  // Límites legales del IRCCA
   const CUPO_ANUAL_GRAMOS = 480;
   const RITMO_MENSUAL_REFERENCIA = 40;
 
-  // Arrays en memoria (se llenan desde Supabase en el arranque)
   let members = [];
   let deliveries = [];
   let plantLots = [];
@@ -719,7 +705,7 @@
   const STOCK_BAJO_UMBRAL = 200;
 
   // ---------------------------------------------------------------------
-  // UTILIDADES (idénticas a las de la versión anterior)
+  // UTILIDADES
   // ---------------------------------------------------------------------
 
   function setSyncStatus(state) {
@@ -854,17 +840,12 @@
   function applyRoleToUI() {
     const isAdmin = currentUserRole === 'admin';
     document.body.classList.toggle('role-viewer', !isAdmin);
-    // En modo migración 5.1, forzamos role-viewer para evitar escrituras
-    // accidentales que irían a Firestore y no a Supabase.
-    document.body.classList.add('role-viewer');
   }
 
   // ---------------------------------------------------------------------
-  // CARGA DE DATOS DESDE SUPABASE (vía backend Flask)
+  // CARGA DESDE SUPABASE
   // ---------------------------------------------------------------------
 
-  // Lee las 5 tablas en paralelo desde el backend, asigna a las variables
-  // en memoria, y dispara los renders. Reemplaza al onSnapshot de Firestore.
   async function cargarDatosDesdeSupabase() {
     setSyncStatus('connecting');
     try {
@@ -876,75 +857,18 @@
         fetch(`${API_BASE}/api/genetics`).then(r => r.json()),
       ]);
 
-      // Si alguna respuesta es un error (tiene .error), lo mostramos
-      // en consola y usamos array vacío para esa tabla.
       members     = Array.isArray(rMembers)    ? rMembers    : [];
       deliveries  = Array.isArray(rDeliveries) ? rDeliveries : [];
       plantLots   = Array.isArray(rPlantLots)  ? rPlantLots  : [];
       harvests    = Array.isArray(rHarvests)   ? rHarvests   : [];
       geneticsBook= Array.isArray(rGenetics)   ? rGenetics   : [];
 
-      // Mapear los campos que el frontend espera
-      members = members.map(m => ({
-        id: m.id,
-        name: m.name,
-        cedula: m.cedula,
-        status: m.status,
-        date: m.date,
-        founder: m.founder,
-        role: m.role,
-      }));
-
-      deliveries = deliveries.map(d => ({
-        id: d.id,
-        memberName: d.memberName,
-        memberId: d.memberId,
-        date: d.date,
-        species: d.species,
-        grams: d.grams,
-      }));
-
-      plantLots = plantLots.map(l => ({
-        id: l.id,
-        genetics: l.genetics,
-        plantCount: l.plantCount,
-        phase: l.phase,
-        sowDate: l.sowDate,
-        roomDesc: l.roomDesc,
-        manager: l.manager,
-        estYieldPerPlant: l.estYieldPerPlant,
-        harvested: l.harvested,
-        harvestedGrams: l.harvestedGrams,
-        substrate: l.substrate,
-      }));
-
-      harvests = harvests.map(h => ({
-        id: h.id,
-        lotId: h.lotId,
-        genetics: h.genetics,
-        date: h.date,
-        grams: h.grams,
-        notes: h.notes,
-      }));
-
-      geneticsBook = geneticsBook.map(g => ({
-        id: g.id,
-        name: g.name,
-        dominance: g.dominance,
-        floweringDays: g.floweringDays,
-        notes: g.notes,
-        urlCannaConnection: g.urlCannaConnection,
-        urlSeedFinder: g.urlSeedFinder,
-      }));
-
       firebaseReady = true;
       setSyncStatus('ok');
 
-      // Mostrar banner de modo migración
       const banner = document.getElementById('migrationBanner');
       if (banner) banner.classList.remove('hidden');
 
-      // Disparar renders
       updateKPIs();
       updateGrowKPIs();
       renderDeliveries();
@@ -957,7 +881,7 @@
       renderHomeDashboard();
       lucide.createIcons();
 
-      console.log('[Fase 5.1] Datos cargados desde Supabase:', {
+      console.log('[Fase 5.2] Datos cargados desde Supabase:', {
         members: members.length,
         deliveries: deliveries.length,
         plantLots: plantLots.length,
@@ -965,20 +889,27 @@
         genetics: geneticsBook.length,
       });
     } catch (err) {
-      console.error('[Fase 5.1] Error al cargar datos desde Supabase:', err);
+      console.error('[Fase 5.2] Error al cargar datos desde Supabase:', err);
       setSyncStatus('error');
     }
   }
 
-  // saveData ya no escribe a Firestore en 5.1. Lo dejamos como no-op para
-  // que ninguna función rompa si lo llama. En 5.2 y 5.3 lo vamos a
-  // reemplazar por llamadas a la API.
-  function saveData() {
-    console.warn('[Fase 5.1] saveData() está deshabilitado durante la migración. Las escrituras se reactivan en 5.2/5.3.');
+  // Helper: hace un POST o PATCH y devuelve el JSON o lanza error con
+  // el mensaje del backend.
+  async function apiFetch(path, options = {}) {
+    const res = await fetch(`${API_BASE}${path}`, {
+      headers: { 'Content-Type': 'application/json' },
+      ...options,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.error || `Error ${res.status}`);
+    }
+    return data;
   }
 
   // ---------------------------------------------------------------------
-  // RESTO DE FUNCIONES (idénticas a la versión anterior)
+  // RESTO DE FUNCIONES
   // ---------------------------------------------------------------------
 
   document.addEventListener("DOMContentLoaded", () => {
@@ -1306,24 +1237,12 @@
   }
 
   function openHarvestModal(lotId) {
-    document.getElementById('harvestEditId').value = "";
-    populateHarvestLotSelect(lotId);
-    document.getElementById('inputHarvestDate').value = new Date().toISOString().split('T')[0];
-    document.getElementById('inputHarvestGrams').value = '';
-    document.getElementById('inputHarvestNotes').value = '';
-    document.getElementById('harvestModal').classList.remove('hidden');
+    alert('Modo migración 5.2: las escrituras de cosechas están deshabilitadas. Se activan en el sub-paso 5.3.');
   }
   function closeHarvestModal() { document.getElementById('harvestModal').classList.add('hidden'); }
 
   function editHarvest(id) {
-    const h = harvests.find(h => h.id === id);
-    if (!h) return;
-    document.getElementById('harvestEditId').value = h.id;
-    populateHarvestLotSelect(h.lotId);
-    document.getElementById('inputHarvestDate').value = h.date;
-    document.getElementById('inputHarvestGrams').value = h.grams;
-    document.getElementById('inputHarvestNotes').value = h.notes || '';
-    document.getElementById('harvestModal').classList.remove('hidden');
+    alert('Modo migración 5.2: las escrituras de cosechas están deshabilitadas. Se activan en el sub-paso 5.3.');
   }
 
   function recalcularCosechaDeLote(lotId) {
@@ -1343,11 +1262,11 @@
 
   function saveHarvest(e) {
     e.preventDefault();
-    alert('Modo migración 5.1: las escrituras están temporalmente deshabilitadas. Se reactivan en el sub-paso 5.3.');
+    alert('Modo migración 5.2: las escrituras de cosechas están deshabilitadas. Se activan en el sub-paso 5.3.');
   }
 
   function deleteHarvest(id) {
-    alert('Modo migración 5.1: las escrituras están temporalmente deshabilitadas. Se reactivan en el sub-paso 5.3.');
+    alert('Modo migración 5.2: las escrituras de cosechas están deshabilitadas. Se activan en el sub-paso 5.3.');
   }
 
   function renderHarvests() {
@@ -1428,43 +1347,21 @@
   }
 
   function openPlantModal() {
-    document.getElementById('plantModalTitle').innerText = "Registrar Lote de Plantas";
-    document.getElementById('lotEditId').value = "";
-    document.getElementById('inputPlantGenetics').value = "";
-    document.getElementById('inputPlantCount').value = "";
-    document.getElementById('inputPlantPhase').value = "Germinación / Plantín";
-    document.getElementById('inputPlantSowDate').value = new Date().toISOString().split('T')[0];
-    document.getElementById('inputPlantRoomDesc').value = "";
-    document.getElementById('inputPlantManager').value = "";
-    document.getElementById('inputPlantEstYield').value = "";
-    resetSubstrateRows();
-    document.getElementById('plantModal').classList.remove('hidden');
+    alert('Modo migración 5.2: las escrituras de lotes están deshabilitadas. Se activan en el sub-paso 5.3.');
   }
   function closePlantModal() { document.getElementById('plantModal').classList.add('hidden'); }
 
   function editPlantLot(id) {
-    const lot = plantLots.find(l => l.id === id);
-    if (!lot) return;
-    document.getElementById('plantModalTitle').innerText = "Editar Lote de Plantas";
-    document.getElementById('lotEditId').value = lot.id;
-    document.getElementById('inputPlantGenetics').value = lot.genetics;
-    document.getElementById('inputPlantCount').value = lot.plantCount;
-    document.getElementById('inputPlantPhase').value = lot.phase;
-    document.getElementById('inputPlantSowDate').value = lot.sowDate;
-    document.getElementById('inputPlantRoomDesc').value = lot.roomDesc;
-    document.getElementById('inputPlantManager').value = lot.manager;
-    document.getElementById('inputPlantEstYield').value = lot.estYieldPerPlant;
-    resetSubstrateRows(lot.substrate);
-    document.getElementById('plantModal').classList.remove('hidden');
+    alert('Modo migración 5.2: las escrituras de lotes están deshabilitadas. Se activan en el sub-paso 5.3.');
   }
 
   function savePlantLot(e) {
     e.preventDefault();
-    alert('Modo migración 5.1: las escrituras están temporalmente deshabilitadas. Se reactivan en el sub-paso 5.3.');
+    alert('Modo migración 5.2: las escrituras de lotes están deshabilitadas. Se activan en el sub-paso 5.3.');
   }
 
   function deletePlantLot(id) {
-    alert('Modo migración 5.1: las escrituras están temporalmente deshabilitadas. Se reactivan en el sub-paso 5.3.');
+    alert('Modo migración 5.2: las escrituras de lotes están deshabilitadas. Se activan en el sub-paso 5.3.');
   }
 
   function renderGeneticsLibrary() {
@@ -1515,21 +1412,9 @@
   let pendingGeneticsId = null;
 
   function openGeneticsModal() {
-    pendingGeneticsId = null;
-    document.getElementById('geneticsModalTitle').innerText = "Añadir Ficha Técnica";
-    document.getElementById('inputGenName').value = "";
-    document.getElementById('inputGenDominance').value = "Sativa Dominante";
-    document.getElementById('inputGenFloweringDays').value = "";
-    document.getElementById('inputGenNotes').value = "";
-    document.getElementById('inputGenUrlCC').value = "";
-    document.getElementById('inputGenUrlSF').value = "";
-    const warningEl = document.getElementById('geneticsFetchWarning');
-    warningEl.classList.add('hidden');
-    warningEl.innerHTML = '';
-    document.getElementById('geneticsModal').classList.remove('hidden');
+    alert('Modo migración 5.2: las escrituras de genéticas están deshabilitadas. Se activan en el sub-paso 5.3.');
   }
   function closeGeneticsModal() {
-    pendingGeneticsId = null;
     document.getElementById('geneticsModal').classList.add('hidden');
   }
 
@@ -1545,23 +1430,23 @@
 
   async function saveGeneticsBook(e) {
     e.preventDefault();
-    alert('Modo migración 5.1: las escrituras están temporalmente deshabilitadas. Se reactivan en el sub-paso 5.3.');
+    alert('Modo migración 5.2: las escrituras de genéticas están deshabilitadas. Se activan en el sub-paso 5.3.');
   }
 
   function enableGeneticsEdit(id) {
-    alert('Modo migración 5.1: las escrituras están temporalmente deshabilitadas.');
+    alert('Modo migración 5.2: las escrituras de genéticas están deshabilitadas.');
   }
 
   function saveGeneticsEdit(id) {
-    alert('Modo migración 5.1: las escrituras están temporalmente deshabilitadas.');
+    alert('Modo migración 5.2: las escrituras de genéticas están deshabilitadas.');
   }
 
   function cancelGeneticsEdit(id) {
-    alert('Modo migración 5.1: las escrituras están temporalmente deshabilitadas.');
+    alert('Modo migración 5.2: las escrituras de genéticas están deshabilitadas.');
   }
 
   function deleteGeneticsBook(id) {
-    alert('Modo migración 5.1: las escrituras están temporalmente deshabilitadas.');
+    alert('Modo migración 5.2: las escrituras de genéticas están deshabilitadas.');
   }
 
   function renderDeliveries() {
@@ -1676,20 +1561,17 @@
   }
 
   function openDeliveryModal() {
-    document.getElementById('inputDeliveryDate').value = new Date().toISOString().split('T')[0];
-    document.getElementById('cupoWarningBox').classList.add('hidden');
-    document.getElementById('deliveryModal').classList.remove('hidden');
-    checkCupoLive();
+    alert('Modo migración 5.2: las escrituras de retiros están deshabilitadas. Se activan en el sub-paso 5.3.');
   }
   function closeDeliveryModal() { document.getElementById('deliveryModal').classList.add('hidden'); }
 
   function saveDelivery(e) {
     e.preventDefault();
-    alert('Modo migración 5.1: las escrituras están temporalmente deshabilitadas. Se reactivan en el sub-paso 5.2.');
+    alert('Modo migración 5.2: las escrituras de retiros están deshabilitadas. Se activan en el sub-paso 5.3.');
   }
 
   function deleteDelivery(id) {
-    alert('Modo migración 5.1: las escrituras están temporalmente deshabilitadas. Se reactivan en el sub-paso 5.2.');
+    alert('Modo migración 5.2: las escrituras de retiros están deshabilitadas. Se activan en el sub-paso 5.3.');
   }
 
   let cedulasVisibles = false;
@@ -1758,21 +1640,98 @@
   }
 
   function openMemberModal() {
-    alert('Modo migración 5.1: las escrituras están temporalmente deshabilitadas.');
+    document.getElementById('memberModalTitle').innerText = "Agregar Nuevo Socio";
+    document.getElementById('memberEditId').value = "";
+    document.getElementById('inputMemberName').value = "";
+    document.getElementById('inputMemberCedula').value = "";
+    document.getElementById('inputMemberRole').value = "";
+    document.getElementById('inputMemberDate').value = new Date().toLocaleDateString('es-UY');
+    document.getElementById('memberModal').classList.remove('hidden');
   }
   function closeMemberModal() { document.getElementById('memberModal').classList.add('hidden'); }
 
+  // [FASE 5.2] editMember ahora abre el modal con los datos del socio
+  // que se está editando.
   function editMember(id) {
-    alert('Modo migración 5.1: las escrituras están temporalmente deshabilitadas.');
+    const m = members.find(s => String(s.id) === String(id));
+    if (!m) {
+      alert('No se encontró el socio. Probá recargar la página.');
+      return;
+    }
+    document.getElementById('memberModalTitle').innerText = "Editar Socio";
+    document.getElementById('memberEditId').value = m.id;
+    document.getElementById('inputMemberName').value = m.name;
+    document.getElementById('inputMemberCedula').value = m.cedula || '';
+    document.getElementById('inputMemberStatus').value = m.status;
+    document.getElementById('inputMemberDate').value = m.date || '';
+    document.getElementById('inputMemberFounder').value = m.founder || 'No';
+    document.getElementById('inputMemberRole').value = m.role || '';
+    document.getElementById('memberModal').classList.remove('hidden');
   }
 
-  function saveMember(e) {
+  // [FASE 5.2] saveMember ahora hace POST (nuevo) o PATCH (edición)
+  // contra Supabase, y actualiza el array en memoria con la respuesta.
+  async function saveMember(e) {
     e.preventDefault();
-    alert('Modo migración 5.1: las escrituras están temporalmente deshabilitadas.');
+    const editId = document.getElementById('memberEditId').value;
+    const memberData = {
+      name: document.getElementById('inputMemberName').value.trim(),
+      cedula: document.getElementById('inputMemberCedula').value.trim(),
+      status: document.getElementById('inputMemberStatus').value,
+      date: document.getElementById('inputMemberDate').value.trim(),
+      founder: document.getElementById('inputMemberFounder').value,
+      role: document.getElementById('inputMemberRole').value.trim(),
+    };
+
+    if (!memberData.name) {
+      alert('El nombre es obligatorio.');
+      return;
+    }
+
+    const esEdicion = editId !== "";
+    const url = esEdicion ? `/api/members/${editId}` : `/api/members`;
+    const method = esEdicion ? 'PATCH' : 'POST';
+
+    try {
+      const guardado = await apiFetch(url, {
+        method,
+        body: JSON.stringify(memberData),
+      });
+
+      if (esEdicion) {
+        const idx = members.findIndex(s => String(s.id) === String(editId));
+        if (idx !== -1) members[idx] = guardado;
+        else members.push(guardado);
+      } else {
+        members.push(guardado);
+      }
+
+      renderMembers();
+      populateMemberSelect();
+      closeMemberModal();
+    } catch (err) {
+      console.error('Error al guardar socio:', err);
+      alert('No se pudo guardar el socio: ' + err.message);
+    }
   }
 
-  function deleteMember(id) {
-    alert('Modo migración 5.1: las escrituras están temporalmente deshabilitadas.');
+  // [FASE 5.2] deleteMember ahora hace DELETE contra Supabase.
+  async function deleteMember(id) {
+    if (!confirm('¿Deseas quitar este socio? Esto también eliminará todos sus retiros registrados.')) return;
+    try {
+      await apiFetch(`/api/members/${id}`, { method: 'DELETE' });
+      members = members.filter(s => String(s.id) !== String(id));
+      // Los retiros del socio se borran por CASCADE en Supabase, así que
+      // los sacamos también del array en memoria.
+      const nombreSocio = (m => m ? m.name : null)(members.find(x => String(x.id) === String(id)));
+      renderMembers();
+      populateMemberSelect();
+      // Refrescamos todo desde Supabase para reflejar la cascada.
+      await cargarDatosDesdeSupabase();
+    } catch (err) {
+      console.error('Error al borrar socio:', err);
+      alert('No se pudo borrar el socio: ' + err.message);
+    }
   }
 
   let chart1, chart2;
@@ -1829,7 +1788,7 @@
   }
 
   function importDataJSON(event) {
-    alert('Modo migración 5.1: la importación de respaldos está deshabilitada temporalmente.');
+    alert('Modo migración 5.2: la importación de respaldos está deshabilitada temporalmente. Se activa en 5.3.');
   }
 
   // Exposición global
