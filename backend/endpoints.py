@@ -12,30 +12,28 @@ Diseño:
       404 → recurso no encontrado
       500 → error interno (Supabase caído, credenciales mal, etc.)
   - Todos los endpoints usan service_role key, así que RLS no bloquea.
-    Esto es seguro porque el backend es el único que tiene esa key.
 
 Nota sobre supabase-py:
-  En la librería de Python (a diferencia del SDK de JavaScript), NO se
-  puede encadenar .select() después de .insert() ni después de .update().
-  Por eso, cuando necesitamos devolver la fila con su join embebido,
-  hacemos el INSERT/UPDATE primero y luego un SELECT por id.
+  En la librería de Python NO se puede encadenar .select() después de
+  .insert() ni .update(). Por eso hacemos INSERT/UPDATE y luego SELECT.
 """
+
+import os
+import unicodedata
 
 from flask import jsonify, request
 from supabase_client import get_client
 
 
 # ---------------------------------------------------------------------
-# Utilidades
+# Utilidades generales
 # ---------------------------------------------------------------------
 
 def _respuesta_error(mensaje, status=500):
-    """Formato uniforme de error."""
     return jsonify({"error": mensaje}), status
 
 
 def _manejar_excepcion(e, contexto=""):
-    """Convierte excepciones de Supabase en respuestas HTTP legibles."""
     texto = str(e)
     prefijo = f"[{contexto}] " if contexto else ""
     if "PGRST116" in texto or "0 rows" in texto.lower():
@@ -45,6 +43,20 @@ def _manejar_excepcion(e, contexto=""):
     if "violates foreign key" in texto.lower() or "23503" in texto:
         return _respuesta_error(prefijo + "Referencia inválida (el recurso relacionado no existe).", 400)
     return _respuesta_error(prefijo + f"Error interno: {texto}", 500)
+
+
+def _normalizar_nombre(nombre):
+    """Normaliza un nombre para comparar de forma tolerante:
+    - Quita acentos (NFKD + ascii)
+    - Pasa a minúsculas
+    - Colapsa espacios múltiples
+    Se usa para cruzar memberName de retiros contra name de socios."""
+    if not nombre:
+        return ""
+    t = unicodedata.normalize("NFKD", str(nombre)).encode("ascii", "ignore").decode("ascii")
+    t = t.lower().strip()
+    t = " ".join(t.split())
+    return t
 
 
 # =====================================================================
@@ -205,11 +217,267 @@ def _dict_a_fila_genetics(datos):
 
 
 # =====================================================================
+# IMPORTACIÓN DE RESPALDO (Firestore → Supabase)
+# =====================================================================
+
+def _validar_token_import():
+    """Verifica el header Authorization contra la variable de entorno
+    IMPORT_TOKEN. Devuelve True si es válido, False si no."""
+    token_esperado = os.environ.get("IMPORT_TOKEN", "").strip()
+    if not token_esperado:
+        return False
+    header = request.headers.get("Authorization", "")
+    if not header.startswith("Bearer "):
+        return False
+    token_recibido = header[len("Bearer "):].strip()
+    return token_recibido == token_esperado
+
+
+def _importar_socios(client, members):
+    """Inserta todos los socios. Devuelve (mapa_nombre_normalizado → uuid,
+    lista_de_socios_insertados)."""
+    filas = []
+    for m in members:
+        fila = {
+            "name": m.get("name", "").strip(),
+            "cedula": (m.get("cedula") or "").strip() or None,
+            "status": m.get("status") or "Miembro Activo",
+            "date": m.get("date") or None,
+            "founder": m.get("founder") or "No",
+            "role": m.get("role") or None,
+        }
+        if fila["name"]:
+            filas.append(fila)
+
+    if not filas:
+        return {}, []
+
+    res = client.table("members").insert(filas).execute()
+    insertados = res.data or []
+
+    # Construimos el mapa normalizado → uuid para cruzar con retiros.
+    # Si hay dos socios con el mismo nombre normalizado, nos quedamos con
+    # el primero y avisamos (no debería pasar, pero por las dudas).
+    mapa = {}
+    duplicados = []
+    for s in insertados:
+        clave = _normalizar_nombre(s.get("name"))
+        if clave in mapa:
+            duplicados.append(s.get("name"))
+        else:
+            mapa[clave] = s["id"]
+    return mapa, insertados, duplicados
+
+
+def _importar_deliveries(client, deliveries, mapa_socios):
+    """Inserta todos los retiros cruzando memberName contra el mapa de
+    socios. Devuelve (cantidad_insertada, lista_huerfanos)."""
+    filas = []
+    huerfanos = []
+
+    for d in deliveries:
+        nombre = d.get("memberName", "")
+        clave = _normalizar_nombre(nombre)
+        member_id = mapa_socios.get(clave)
+        if not member_id:
+            huerfanos.append({"memberName": nombre, "date": d.get("date")})
+            continue
+        fila = {
+            "member_id": member_id,
+            "date": d.get("date"),
+            "species": d.get("species"),
+            "grams": d.get("grams"),
+        }
+        filas.append(fila)
+
+    if not filas:
+        return 0, huerfanos
+
+    res = client.table("deliveries").insert(filas).execute()
+    return len(res.data or []), huerfanos
+
+
+def _importar_plant_lots(client, lots):
+    """Inserta los lotes. Devuelve (cantidad, mapa_id_original → nuevo_id)."""
+    filas = []
+    ids_originales = []
+
+    for l in lots:
+        fila = {
+            "genetics": l.get("genetics", "").strip(),
+            "plant_count": l.get("plantCount") or 0,
+            "phase": l.get("phase") or "Vegetativo",
+            "sow_date": l.get("sowDate"),
+            "room_desc": l.get("roomDesc") or None,
+            "manager": l.get("manager") or None,
+            "est_yield_per_plant": l.get("estYieldPerPlant") or 0,
+            "harvested": bool(l.get("harvested")),
+            "harvested_grams": l.get("harvestedGrams") or 0,
+            "substrate": l.get("substrate") or [],
+        }
+        if fila["genetics"] and fila["sow_date"]:
+            filas.append(fila)
+            ids_originales.append(l.get("id"))
+
+    if not filas:
+        return 0, {}
+
+    res = client.table("plant_lots").insert(filas).execute()
+    insertados = res.data or []
+
+    mapa = {}
+    for original, nuevo in zip(ids_originales, insertados):
+        if original is not None:
+            mapa[str(original)] = nuevo["id"]
+
+    return len(insertados), mapa
+
+
+def _importar_harvests(client, harvests, mapa_lotes):
+    """Inserta las cosechas, mapeando lotId original al nuevo id del lote
+    (o null si no matchea)."""
+    filas = []
+    for h in harvests:
+        lot_id_original = h.get("lotId")
+        lot_id_nuevo = None
+        if lot_id_original is not None:
+            lot_id_nuevo = mapa_lotes.get(str(lot_id_original))
+
+        fila = {
+            "lot_id": lot_id_nuevo,
+            "genetics": h.get("genetics") or "Sin especificar",
+            "date": h.get("date"),
+            "grams": h.get("grams"),
+            "notes": h.get("notes") or None,
+        }
+        if fila["date"] and fila["grams"] is not None:
+            filas.append(fila)
+
+    if not filas:
+        return 0
+
+    res = client.table("harvests").insert(filas).execute()
+    return len(res.data or [])
+
+
+def _importar_genetics(client, genetics):
+    """Inserta las genéticas."""
+    filas = []
+    for g in genetics:
+        fila = {
+            "name": (g.get("name") or "").strip(),
+            "dominance": g.get("dominance") or None,
+            "flowering_days": g.get("floweringDays") or None,
+            "notes": g.get("notes") or None,
+            "url_cannaconnection": g.get("urlCannaConnection") or None,
+            "url_seedfinder": g.get("urlSeedFinder") or None,
+        }
+        if fila["name"]:
+            filas.append(fila)
+
+    if not filas:
+        return 0
+
+    res = client.table("genetics").insert(filas).execute()
+    return len(res.data or [])
+
+
+# =====================================================================
 # REGISTRO DE ENDPOINTS
 # =====================================================================
 
 def registrar_endpoints(app):
     """Registra todos los endpoints CRUD en la app de Flask."""
+
+    # ================================================================
+    # IMPORTACIÓN DE RESPALDO
+    # ================================================================
+
+    @app.route("/api/importar-respaldo", methods=["POST"])
+    def importar_respaldo():
+        """
+        Importa un respaldo JSON completo a Supabase.
+
+        IMPORTANTE:
+          - Borra TODAS las tablas antes de insertar. Es idempotente:
+            podés re-ejecutarlo sin miedo a duplicados.
+          - Requiere header Authorization: Bearer <IMPORT_TOKEN>.
+          - El token se lee de la variable de entorno IMPORT_TOKEN.
+        """
+        if not _validar_token_import():
+            return _respuesta_error("Token inválido o ausente.", 401)
+
+        data = request.json or {}
+        members_in = data.get("members") or []
+        deliveries_in = data.get("deliveries") or []
+        plant_lots_in = data.get("plantLots") or []
+        harvests_in = data.get("harvests") or []
+        genetics_in = data.get("geneticsBook") or []
+
+        if not any([members_in, deliveries_in, plant_lots_in, harvests_in, genetics_in]):
+            return _respuesta_error(
+                "El cuerpo no contiene datos reconocibles. "
+                "Se esperaban las claves: members, deliveries, plantLots, harvests, geneticsBook.",
+                400,
+            )
+
+        client = get_client()
+
+        try:
+            # 1. Vaciar todas las tablas. CASCADE borra también las que
+            # dependen por FK (deliveries depende de members; harvests
+            # depende de plant_lots).
+            client.rpc("truncate_all_tables").execute()
+        except Exception:
+            # Si la función RPC no existe todavía, hacemos el borrado
+            # manual en orden inverso a las dependencias.
+            try:
+                client.table("deliveries").delete().neq("id", 0).execute()
+                client.table("harvests").delete().neq("id", 0).execute()
+                client.table("plant_lots").delete().neq("id", 0).execute()
+                client.table("genetics").delete().neq("id", 0).execute()
+                client.table("members").delete().neq("id", "00000000-0000-0000-0000-000000000000").execute()
+            except Exception as e2:
+                return _respuesta_error(f"No se pudieron vaciar las tablas: {e2}", 500)
+
+        try:
+            # 2. Socios (primero, porque deliveries depende de ellos)
+            mapa_socios, socios_insertados, duplicados = _importar_socios(client, members_in)
+
+            # 3. Retiros (cruzan por nombre normalizado)
+            n_deliveries, huerfanos = _importar_deliveries(client, deliveries_in, mapa_socios)
+
+            # 4. Lotes
+            n_lots, mapa_lotes = _importar_plant_lots(client, plant_lots_in)
+
+            # 5. Cosechas (cruzan lotId original → nuevo id)
+            n_harvests = _importar_harvests(client, harvests_in, mapa_lotes)
+
+            # 6. Genéticas
+            n_genetics = _importar_genetics(client, genetics_in)
+
+        except Exception as e:
+            return _respuesta_error(f"Error durante la importación: {e}", 500)
+
+        return jsonify({
+            "ok": True,
+            "importados": {
+                "members": len(socios_insertados),
+                "deliveries": n_deliveries,
+                "plant_lots": n_lots,
+                "harvests": n_harvests,
+                "genetics": n_genetics,
+            },
+            "recibidos": {
+                "members": len(members_in),
+                "deliveries": len(deliveries_in),
+                "plant_lots": len(plant_lots_in),
+                "harvests": len(harvests_in),
+                "genetics": len(genetics_in),
+            },
+            "socios_con_nombre_duplicado": duplicados,
+            "retiros_sin_socio_asociado": huerfanos,
+        })
 
     # ================================================================
     # MEMBERS
