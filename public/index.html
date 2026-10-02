@@ -112,10 +112,10 @@
 
   <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 flex-grow w-full">
 
-    <div id="migrationBanner" class="hidden bg-blue-50 border-l-4 border-blue-400 rounded-r-xl p-3 mb-4 flex items-start gap-2">
-      <i data-lucide="info" class="w-4 h-4 text-blue-600 shrink-0 mt-0.5"></i>
-      <p class="text-xs text-blue-800 font-medium">
-        <strong>Modo migración (Fase 5.2):</strong> el panel lee datos desde Supabase y ya permite crear/editar/borrar <strong>socios</strong>. Los botones de retiros, lotes, cosechas y genéticas siguen deshabilitados hasta el sub-paso 5.3.
+    <div id="migrationBanner" class="hidden bg-emerald-50 border-l-4 border-emerald-400 rounded-r-xl p-3 mb-4 flex items-start gap-2">
+      <i data-lucide="check-circle" class="w-4 h-4 text-emerald-600 shrink-0 mt-0.5"></i>
+      <p class="text-xs text-emerald-800 font-medium">
+        <strong>Migración completa:</strong> el panel lee y escribe todos los datos directamente en Supabase. Ya no hay funciones bloqueadas.
       </p>
     </div>
 
@@ -665,8 +665,8 @@
 
 <script type="module">
   // =====================================================================
-  // FASE 5.2: lecturas + escrituras de SOCIOS contra Supabase.
-  // Retiros, lotes, cosechas y genéticas siguen bloqueados hasta 5.3.
+  // FASE 5.3: lectura y escritura completas contra Supabase.
+  // Ya no hay funciones bloqueadas.
   // =====================================================================
 
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
@@ -699,7 +699,6 @@
   let geneticsBook = [];
   let harvests = [];
 
-  let firebaseReady = false;
   let dataListenerStarted = false;
 
   const STOCK_BAJO_UMBRAL = 200;
@@ -762,6 +761,22 @@
     if (dateStr.includes('/')) return dateStr;
     const [year, month, day] = dateStr.split('-');
     return `${day}/${month}/${year}`;
+  }
+
+  // ---------------------------------------------------------------------
+  // API HELPERS
+  // ---------------------------------------------------------------------
+
+  async function apiFetch(path, options = {}) {
+    const res = await fetch(`${API_BASE}${path}`, {
+      headers: { 'Content-Type': 'application/json' },
+      ...options,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.error || `Error ${res.status}`);
+    }
+    return data;
   }
 
   // ---------------------------------------------------------------------
@@ -863,7 +878,6 @@
       harvests    = Array.isArray(rHarvests)   ? rHarvests   : [];
       geneticsBook= Array.isArray(rGenetics)   ? rGenetics   : [];
 
-      firebaseReady = true;
       setSyncStatus('ok');
 
       const banner = document.getElementById('migrationBanner');
@@ -881,7 +895,7 @@
       renderHomeDashboard();
       lucide.createIcons();
 
-      console.log('[Fase 5.2] Datos cargados desde Supabase:', {
+      console.log('[Fase 5.3] Datos cargados desde Supabase:', {
         members: members.length,
         deliveries: deliveries.length,
         plantLots: plantLots.length,
@@ -889,23 +903,9 @@
         genetics: geneticsBook.length,
       });
     } catch (err) {
-      console.error('[Fase 5.2] Error al cargar datos desde Supabase:', err);
+      console.error('[Fase 5.3] Error al cargar datos desde Supabase:', err);
       setSyncStatus('error');
     }
-  }
-
-  // Helper: hace un POST o PATCH y devuelve el JSON o lanza error con
-  // el mensaje del backend.
-  async function apiFetch(path, options = {}) {
-    const res = await fetch(`${API_BASE}${path}`, {
-      headers: { 'Content-Type': 'application/json' },
-      ...options,
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      throw new Error(data.error || `Error ${res.status}`);
-    }
-    return data;
   }
 
   // ---------------------------------------------------------------------
@@ -1173,6 +1173,10 @@
     }
   }
 
+  // =====================================================================
+  // PLANT_LOTS — LECTURA Y ESCRITURA
+  // =====================================================================
+
   function renderGrowLots() {
     const tbody = document.getElementById('growTableBody');
     const searchGrowInput = document.getElementById('searchGrow');
@@ -1237,18 +1241,30 @@
   }
 
   function openHarvestModal(lotId) {
-    alert('Modo migración 5.2: las escrituras de cosechas están deshabilitadas. Se activan en el sub-paso 5.3.');
+    document.getElementById('harvestEditId').value = "";
+    populateHarvestLotSelect(lotId);
+    document.getElementById('inputHarvestDate').value = new Date().toISOString().split('T')[0];
+    document.getElementById('inputHarvestGrams').value = '';
+    document.getElementById('inputHarvestNotes').value = '';
+    document.getElementById('harvestModal').classList.remove('hidden');
   }
   function closeHarvestModal() { document.getElementById('harvestModal').classList.add('hidden'); }
 
   function editHarvest(id) {
-    alert('Modo migración 5.2: las escrituras de cosechas están deshabilitadas. Se activan en el sub-paso 5.3.');
+    const h = harvests.find(h => h.id === id);
+    if (!h) return;
+    document.getElementById('harvestEditId').value = h.id;
+    populateHarvestLotSelect(h.lotId);
+    document.getElementById('inputHarvestDate').value = h.date;
+    document.getElementById('inputHarvestGrams').value = h.grams;
+    document.getElementById('inputHarvestNotes').value = h.notes || '';
+    document.getElementById('harvestModal').classList.remove('hidden');
   }
 
-  function recalcularCosechaDeLote(lotId) {
-    if (lotId == null || lotId === "") return;
-    const lot = plantLots.find(l => l.id === Number(lotId));
-    if (!lot) return;
+  function recalcularCosechaDeLoteLocal(lotId) {
+    if (lotId == null || lotId === "") return null;
+    const lot = plantLots.find(l => Number(l.id) === Number(lotId));
+    if (!lot) return null;
     const totalLote = harvests.filter(h => Number(h.lotId) === Number(lotId)).reduce((acc, h) => acc + Number(h.grams || 0), 0);
     if (totalLote > 0) {
       lot.harvested = true;
@@ -1258,16 +1274,151 @@
       lot.harvested = false;
       lot.harvestedGrams = 0;
     }
+    return lot;
   }
 
-  function saveHarvest(e) {
+  function collectSubstrateRows() {
+    const container = document.getElementById('substrateRows');
+    const rows = [];
+    container.querySelectorAll(':scope > div').forEach(rowEl => {
+      const product = rowEl.querySelector('.substrate-product').value.trim();
+      const quantity = rowEl.querySelector('.substrate-quantity').value.trim();
+      if (product) rows.push({ product, quantity });
+    });
+    return rows;
+  }
+
+  function resetSubstrateRows(rows) {
+    const container = document.getElementById('substrateRows');
+    container.innerHTML = '';
+    substrateRowCounter = 0;
+    if (rows && rows.length > 0) {
+      rows.forEach(r => addSubstrateRow(r.product, r.quantity));
+    } else {
+      addSubstrateRow('Tierra', '');
+      addSubstrateRow('Perlita', '');
+      addSubstrateRow('Humus de Lombriz', '');
+    }
+  }
+
+  let substrateRowCounter = 0;
+
+  function addSubstrateRow(productName = '', quantity = '') {
+    const container = document.getElementById('substrateRows');
+    const rowId = `substrate-row-${substrateRowCounter++}`;
+    const row = document.createElement('div');
+    row.id = rowId;
+    row.className = 'flex items-center gap-2';
+    row.innerHTML = `
+      <input type="text" placeholder="Producto (ej. Tierra, Perlita, Humus)" value="${escapeHtml(productName)}" class="substrate-product flex-1 px-2 py-1.5 border border-green-300 rounded-lg text-sm bg-green-50/30">
+      <input type="text" placeholder="Cantidad (ej. 40 L, 5 kg)" value="${escapeHtml(quantity)}" class="substrate-quantity w-28 sm:w-32 px-2 py-1.5 border border-green-300 rounded-lg text-sm bg-green-50/30">
+      <button type="button" onclick="document.getElementById('${rowId}').remove()" class="text-red-400 hover:text-red-600 p-1 shrink-0"><i data-lucide="x" class="w-4 h-4"></i></button>
+    `;
+    container.appendChild(row);
+    lucide.createIcons();
+  }
+
+  function formatSubstrateSummary(substrate) {
+    if (!substrate || substrate.length === 0) return '';
+    return substrate
+      .filter(s => s.product)
+      .map(s => `${escapeHtml(s.product)}${s.quantity ? ' ' + escapeHtml(s.quantity) : ''}`)
+      .join(', ');
+  }
+
+  function openPlantModal() {
+    document.getElementById('plantModalTitle').innerText = "Registrar Lote de Plantas";
+    document.getElementById('lotEditId').value = "";
+    document.getElementById('inputPlantGenetics').value = "";
+    document.getElementById('inputPlantCount').value = "";
+    document.getElementById('inputPlantPhase').value = "Germinación / Plantín";
+    document.getElementById('inputPlantSowDate').value = new Date().toISOString().split('T')[0];
+    document.getElementById('inputPlantRoomDesc').value = "";
+    document.getElementById('inputPlantManager').value = "";
+    document.getElementById('inputPlantEstYield').value = "";
+    resetSubstrateRows();
+    document.getElementById('plantModal').classList.remove('hidden');
+  }
+  function closePlantModal() { document.getElementById('plantModal').classList.add('hidden'); }
+
+  function editPlantLot(id) {
+    const lot = plantLots.find(l => Number(l.id) === Number(id));
+    if (!lot) {
+      alert('No se encontró el lote. Probá recargar la página.');
+      return;
+    }
+    document.getElementById('plantModalTitle').innerText = "Editar Lote de Plantas";
+    document.getElementById('lotEditId').value = lot.id;
+    document.getElementById('inputPlantGenetics').value = lot.genetics;
+    document.getElementById('inputPlantCount').value = lot.plantCount;
+    document.getElementById('inputPlantPhase').value = lot.phase;
+    document.getElementById('inputPlantSowDate').value = lot.sowDate;
+    document.getElementById('inputPlantRoomDesc').value = lot.roomDesc || '';
+    document.getElementById('inputPlantManager').value = lot.manager || '';
+    document.getElementById('inputPlantEstYield').value = lot.estYieldPerPlant;
+    resetSubstrateRows(lot.substrate);
+    document.getElementById('plantModal').classList.remove('hidden');
+  }
+
+  // [FASE 5.3] savePlantLot hace POST o PATCH contra Supabase
+  async function savePlantLot(e) {
     e.preventDefault();
-    alert('Modo migración 5.2: las escrituras de cosechas están deshabilitadas. Se activan en el sub-paso 5.3.');
+    const editId = document.getElementById('lotEditId').value;
+    const lotData = {
+      genetics: document.getElementById('inputPlantGenetics').value.trim(),
+      plantCount: Number(document.getElementById('inputPlantCount').value),
+      phase: document.getElementById('inputPlantPhase').value,
+      sowDate: document.getElementById('inputPlantSowDate').value,
+      roomDesc: document.getElementById('inputPlantRoomDesc').value.trim(),
+      manager: document.getElementById('inputPlantManager').value.trim(),
+      estYieldPerPlant: Number(document.getElementById('inputPlantEstYield').value),
+      substrate: collectSubstrateRows(),
+    };
+
+    const esEdicion = editId !== "";
+    const url = esEdicion ? `/api/plant_lots/${editId}` : `/api/plant_lots`;
+    const method = esEdicion ? 'PATCH' : 'POST';
+
+    try {
+      const guardado = await apiFetch(url, {
+        method,
+        body: JSON.stringify(lotData),
+      });
+
+      if (esEdicion) {
+        const idx = plantLots.findIndex(l => Number(l.id) === Number(editId));
+        if (idx !== -1) plantLots[idx] = { ...plantLots[idx], ...guardado };
+      } else {
+        plantLots.push(guardado);
+      }
+
+      renderGrowLots();
+      updateGrowKPIs();
+      closePlantModal();
+    } catch (err) {
+      console.error('Error al guardar lote:', err);
+      alert('No se pudo guardar el lote: ' + err.message);
+    }
   }
 
-  function deleteHarvest(id) {
-    alert('Modo migración 5.2: las escrituras de cosechas están deshabilitadas. Se activan en el sub-paso 5.3.');
+  // [FASE 5.3] deletePlantLot hace DELETE contra Supabase
+  async function deletePlantLot(id) {
+    if (!confirm('¿Eliminar lote? Las cosechas asociadas quedarán huérfanas pero no se borrarán.')) return;
+    try {
+      await apiFetch(`/api/plant_lots/${id}`, { method: 'DELETE' });
+      plantLots = plantLots.filter(l => Number(l.id) !== Number(id));
+      // Refrescamos desde Supabase porque las cosechas pueden haber
+      // quedado con lotId null por el ON DELETE SET NULL.
+      await cargarDatosDesdeSupabase();
+    } catch (err) {
+      console.error('Error al borrar lote:', err);
+      alert('No se pudo borrar el lote: ' + err.message);
+    }
   }
+
+  // =====================================================================
+  // HARVESTS — LECTURA Y ESCRITURA
+  // =====================================================================
 
   function renderHarvests() {
     const tbody = document.getElementById('harvestsTableBody');
@@ -1297,72 +1448,111 @@
     lucide.createIcons();
   }
 
-  function formatSubstrateSummary(substrate) {
-    if (!substrate || substrate.length === 0) return '';
-    return substrate
-      .filter(s => s.product)
-      .map(s => `${escapeHtml(s.product)}${s.quantity ? ' ' + escapeHtml(s.quantity) : ''}`)
-      .join(', ');
-  }
+  // [FASE 5.3] saveHarvest hace POST o PATCH contra Supabase, y si hay
+  // lote asociado, hace PATCH al lote para recalcular harvested/grams/phase.
+  async function saveHarvest(e) {
+    e.preventDefault();
+    const editId = document.getElementById('harvestEditId').value;
+    const lotSelectVal = document.getElementById('inputHarvestLot').value;
+    const lotId = lotSelectVal === "" ? null : Number(lotSelectVal);
+    const lot = lotId != null ? plantLots.find(l => Number(l.id) === lotId) : null;
 
-  let substrateRowCounter = 0;
+    const harvestData = {
+      lotId: lotId,
+      genetics: lot ? lot.genetics : 'Otro / No especificado',
+      date: document.getElementById('inputHarvestDate').value,
+      grams: Number(document.getElementById('inputHarvestGrams').value),
+      notes: document.getElementById('inputHarvestNotes').value.trim(),
+    };
 
-  function addSubstrateRow(productName = '', quantity = '') {
-    const container = document.getElementById('substrateRows');
-    const rowId = `substrate-row-${substrateRowCounter++}`;
-    const row = document.createElement('div');
-    row.id = rowId;
-    row.className = 'flex items-center gap-2';
-    row.innerHTML = `
-      <input type="text" placeholder="Producto (ej. Tierra, Perlita, Humus)" value="${escapeHtml(productName)}" class="substrate-product flex-1 px-2 py-1.5 border border-green-300 rounded-lg text-sm bg-green-50/30">
-      <input type="text" placeholder="Cantidad (ej. 40 L, 5 kg)" value="${escapeHtml(quantity)}" class="substrate-quantity w-28 sm:w-32 px-2 py-1.5 border border-green-300 rounded-lg text-sm bg-green-50/30">
-      <button type="button" onclick="document.getElementById('${rowId}').remove()" class="text-red-400 hover:text-red-600 p-1 shrink-0"><i data-lucide="x" class="w-4 h-4"></i></button>
-    `;
-    container.appendChild(row);
-    lucide.createIcons();
-  }
+    const esEdicion = editId !== "";
+    const url = esEdicion ? `/api/harvests/${editId}` : `/api/harvests`;
+    const method = esEdicion ? 'PATCH' : 'POST';
 
-  function resetSubstrateRows(rows) {
-    const container = document.getElementById('substrateRows');
-    container.innerHTML = '';
-    substrateRowCounter = 0;
-    if (rows && rows.length > 0) {
-      rows.forEach(r => addSubstrateRow(r.product, r.quantity));
-    } else {
-      addSubstrateRow('Tierra', '');
-      addSubstrateRow('Perlita', '');
-      addSubstrateRow('Humus de Lombriz', '');
+    let previousLotId = null;
+    if (esEdicion) {
+      const existing = harvests.find(h => Number(h.id) === Number(editId));
+      if (existing) previousLotId = existing.lotId;
+    }
+
+    try {
+      const guardada = await apiFetch(url, {
+        method,
+        body: JSON.stringify(harvestData),
+      });
+
+      if (esEdicion) {
+        const idx = harvests.findIndex(h => Number(h.id) === Number(editId));
+        if (idx !== -1) harvests[idx] = guardada;
+      } else {
+        harvests.push(guardada);
+      }
+
+      // Recalcular lotes afectados (anterior y actual)
+      const lotesAfectados = new Set();
+      if (previousLotId != null) lotesAfectados.add(Number(previousLotId));
+      if (lotId != null) lotesAfectados.add(Number(lotId));
+
+      for (const idLote of lotesAfectados) {
+        const loteActualizado = recalcularCosechaDeLoteLocal(idLote);
+        if (loteActualizado) {
+          await apiFetch(`/api/plant_lots/${idLote}`, {
+            method: 'PATCH',
+            body: JSON.stringify({
+              harvested: loteActualizado.harvested,
+              harvestedGrams: loteActualizado.harvestedGrams,
+              phase: loteActualizado.phase,
+            }),
+          });
+        }
+      }
+
+      renderGrowLots();
+      renderHarvests();
+      updateGrowKPIs();
+      closeHarvestModal();
+    } catch (err) {
+      console.error('Error al guardar cosecha:', err);
+      alert('No se pudo guardar la cosecha: ' + err.message);
     }
   }
 
-  function collectSubstrateRows() {
-    const container = document.getElementById('substrateRows');
-    const rows = [];
-    container.querySelectorAll(':scope > div').forEach(rowEl => {
-      const product = rowEl.querySelector('.substrate-product').value.trim();
-      const quantity = rowEl.querySelector('.substrate-quantity').value.trim();
-      if (product) rows.push({ product, quantity });
-    });
-    return rows;
+  // [FASE 5.3] deleteHarvest hace DELETE contra Supabase, y recalcula el lote.
+  async function deleteHarvest(id) {
+    if (!confirm('¿Eliminar este registro de cosecha? Esto también reducirá el stock disponible calculado.')) return;
+    const h = harvests.find(x => Number(x.id) === Number(id));
+    const affectedLotId = h ? h.lotId : null;
+
+    try {
+      await apiFetch(`/api/harvests/${id}`, { method: 'DELETE' });
+      harvests = harvests.filter(x => Number(x.id) !== Number(id));
+
+      if (affectedLotId != null) {
+        const loteActualizado = recalcularCosechaDeLoteLocal(affectedLotId);
+        if (loteActualizado) {
+          await apiFetch(`/api/plant_lots/${affectedLotId}`, {
+            method: 'PATCH',
+            body: JSON.stringify({
+              harvested: loteActualizado.harvested,
+              harvestedGrams: loteActualizado.harvestedGrams,
+              phase: loteActualizado.phase,
+            }),
+          });
+        }
+      }
+
+      renderGrowLots();
+      renderHarvests();
+      updateGrowKPIs();
+    } catch (err) {
+      console.error('Error al borrar cosecha:', err);
+      alert('No se pudo borrar la cosecha: ' + err.message);
+    }
   }
 
-  function openPlantModal() {
-    alert('Modo migración 5.2: las escrituras de lotes están deshabilitadas. Se activan en el sub-paso 5.3.');
-  }
-  function closePlantModal() { document.getElementById('plantModal').classList.add('hidden'); }
-
-  function editPlantLot(id) {
-    alert('Modo migración 5.2: las escrituras de lotes están deshabilitadas. Se activan en el sub-paso 5.3.');
-  }
-
-  function savePlantLot(e) {
-    e.preventDefault();
-    alert('Modo migración 5.2: las escrituras de lotes están deshabilitadas. Se activan en el sub-paso 5.3.');
-  }
-
-  function deletePlantLot(id) {
-    alert('Modo migración 5.2: las escrituras de lotes están deshabilitadas. Se activan en el sub-paso 5.3.');
-  }
+  // =====================================================================
+  // GENETICS — LECTURA Y ESCRITURA (PATCH parcial)
+  // =====================================================================
 
   function renderGeneticsLibrary() {
     const container = document.getElementById('geneticsLibraryGrid');
@@ -1410,11 +1600,26 @@
   }
 
   let pendingGeneticsId = null;
+  let geneticaOriginalEnEdicion = null; // para PATCH parcial
 
   function openGeneticsModal() {
-    alert('Modo migración 5.2: las escrituras de genéticas están deshabilitadas. Se activan en el sub-paso 5.3.');
+    pendingGeneticsId = null;
+    geneticaOriginalEnEdicion = null;
+    document.getElementById('geneticsModalTitle').innerText = "Añadir Ficha Técnica";
+    document.getElementById('inputGenName').value = "";
+    document.getElementById('inputGenDominance').value = "Sativa Dominante";
+    document.getElementById('inputGenFloweringDays').value = "";
+    document.getElementById('inputGenNotes').value = "";
+    document.getElementById('inputGenUrlCC').value = "";
+    document.getElementById('inputGenUrlSF').value = "";
+    const warningEl = document.getElementById('geneticsFetchWarning');
+    warningEl.classList.add('hidden');
+    warningEl.innerHTML = '';
+    document.getElementById('geneticsModal').classList.remove('hidden');
   }
   function closeGeneticsModal() {
+    pendingGeneticsId = null;
+    geneticaOriginalEnEdicion = null;
     document.getElementById('geneticsModal').classList.add('hidden');
   }
 
@@ -1428,26 +1633,228 @@
     if (btn) pickSeedfinderLink(btn.dataset.seedfinderUrl || '');
   });
 
+  // [FASE 5.3] saveGeneticsBook hace POST o PATCH contra Supabase
   async function saveGeneticsBook(e) {
     e.preventDefault();
-    alert('Modo migración 5.2: las escrituras de genéticas están deshabilitadas. Se activan en el sub-paso 5.3.');
+    const nameInput = document.getElementById('inputGenName').value.trim();
+    if (!nameInput) {
+      alert('Ingresá el nombre de la genética antes de buscar o guardar.');
+      return;
+    }
+    const manualCC = document.getElementById('inputGenUrlCC').value.trim();
+    const manualSF = document.getElementById('inputGenUrlSF').value.trim();
+    const submitBtn = document.getElementById('btnSaveGenetics');
+    const originalBtnText = submitBtn.innerText;
+    const warningEl = document.getElementById('geneticsFetchWarning');
+    warningEl.classList.add('hidden');
+    warningEl.innerHTML = '';
+
+    let dominance = document.getElementById('inputGenDominance').value;
+    let floweringDays = document.getElementById('inputGenFloweringDays').value;
+    let notes = document.getElementById('inputGenNotes').value;
+    let urlCC = manualCC || null;
+    let urlSF = manualSF || null;
+    let stillHasOptions = false;
+
+    submitBtn.innerText = "Buscando en CannaConnection y SeedFinder...";
+    submitBtn.disabled = true;
+
+    try {
+      const response = await fetch(`${API_BASE}/api/extraer-genetica`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          nombre: nameInput,
+          link_cannaconnection: manualCC || undefined,
+          link_seedfinder: manualSF || undefined
+        })
+      });
+      const data = await response.json();
+
+      if (response.ok) {
+        if (data.tipo) dominance = normalizarDominancia(data.tipo);
+        if (data.floracion) floweringDays = data.floracion;
+        if (data.descripcion) notes = data.descripcion;
+        urlCC = data.link_cannaconnection || urlCC;
+        urlSF = data.link_seedfinder || urlSF;
+
+        document.getElementById('inputGenDominance').value = normalizarDominancia(dominance);
+        document.getElementById('inputGenFloweringDays').value = floweringDays || '';
+        document.getElementById('inputGenNotes').value = notes || '';
+        document.getElementById('inputGenUrlCC').value = urlCC || '';
+        document.getElementById('inputGenUrlSF').value = urlSF || '';
+
+        if (data.opciones && data.opciones.length > 0) {
+          stillHasOptions = true;
+          const listaHtml = data.opciones.map(op => {
+            const criador = op.criador ? ` — ${escapeHtml(op.criador)}` : '';
+            const opUrl = safeUrl(op.url);
+            return `<li>
+              <button type="button" data-seedfinder-url="${escapeHtml(opUrl)}" class="js-pick-seedfinder underline text-emerald-800 hover:text-emerald-900 text-left">${escapeHtml(op.nombre)}${criador}</button>
+              ${opUrl ? `<a href="${escapeHtml(opUrl)}" target="_blank" rel="noopener" title="Ver esta página" class="text-emerald-600 ml-1">↗</a>` : ''}
+            </li>`;
+          }).join('');
+          warningEl.innerHTML = `⚠️ ${escapeHtml(data.aviso || 'Se encontraron varias coincidencias en SeedFinder.')} Elegí una para asignarla al campo, o abrí el ↗ para revisarla antes.<ul class="list-disc pl-4 mt-1 space-y-0.5">${listaHtml}</ul>`;
+          warningEl.classList.remove('hidden');
+        }
+      } else {
+        warningEl.textContent = `⚠️ ${data.error || 'No se encontró la genética en ninguna de las dos fuentes.'} Se guardó con los datos ingresados a mano.`;
+        warningEl.classList.remove('hidden');
+      }
+    } catch (err) {
+      warningEl.textContent = "⚠️ No se pudo conectar con el buscador automático. Se guardó solo con los datos ingresados a mano.";
+      warningEl.classList.remove('hidden');
+      console.warn("Backend Python no disponible, guardando datos manuales.", err);
+    } finally {
+      submitBtn.innerText = originalBtnText;
+      submitBtn.disabled = false;
+    }
+
+    const record = {
+      name: nameInput,
+      dominance: normalizarDominancia(dominance),
+      floweringDays: floweringDays,
+      notes: notes,
+      urlCannaConnection: urlCC,
+      urlSeedFinder: urlSF
+    };
+
+    // Decidir si es POST (nueva) o PATCH (actualización)
+    let idParaGuardar = pendingGeneticsId;
+    let metodo = 'POST';
+    let urlEndpoint = '/api/genetics';
+    let payload = record;
+
+    if (idParaGuardar) {
+      // Ya existe: buscar la ficha actual
+      const existing = geneticsBook.find(g => String(g.id) === String(idParaGuardar));
+      if (existing) {
+        // PATCH parcial: solo los campos que cambiaron
+        const parcial = {};
+        for (const k of Object.keys(record)) {
+          if ((existing[k] || '') !== (record[k] || '')) {
+            parcial[k] = record[k];
+          }
+        }
+        // Si no cambió nada, no hacemos request
+        if (Object.keys(parcial).length === 0) {
+          if (!stillHasOptions) {
+            pendingGeneticsId = null;
+            closeGeneticsModal();
+          }
+          return;
+        }
+        metodo = 'PATCH';
+        urlEndpoint = `/api/genetics/${idParaGuardar}`;
+        payload = parcial;
+      }
+    }
+
+    try {
+      const guardado = await apiFetch(urlEndpoint, {
+        method: metodo,
+        body: JSON.stringify(payload),
+      });
+
+      if (metodo === 'POST') {
+        geneticsBook.push(guardado);
+        pendingGeneticsId = guardado.id;
+      } else {
+        const idx = geneticsBook.findIndex(g => String(g.id) === String(idParaGuardar));
+        if (idx !== -1) geneticsBook[idx] = { ...geneticsBook[idx], ...guardado };
+      }
+
+      renderGeneticsLibrary();
+
+      if (!stillHasOptions) {
+        pendingGeneticsId = null;
+        closeGeneticsModal();
+      }
+    } catch (err) {
+      console.error('Error al guardar genética:', err);
+      alert('No se pudo guardar la genética: ' + err.message);
+    }
   }
 
+  // [FASE 5.3] Edición inline de genéticas (PATCH parcial)
   function enableGeneticsEdit(id) {
-    alert('Modo migración 5.2: las escrituras de genéticas están deshabilitadas.');
+    const item = geneticsBook.find(g => String(g.id) === String(id));
+    if (!item) return;
+    // Guardamos copia de los valores originales para PATCH parcial
+    geneticaOriginalEnEdicion = { ...item };
+    item.editing = true;
+    renderGeneticsLibrary();
   }
 
-  function saveGeneticsEdit(id) {
-    alert('Modo migración 5.2: las escrituras de genéticas están deshabilitadas.');
+  async function saveGeneticsEdit(id) {
+    const item = geneticsBook.find(g => String(g.id) === String(id));
+    if (!item) return;
+
+    const nuevos = {
+      name: document.getElementById(`edit-gen-name-${id}`).value.trim(),
+      dominance: document.getElementById(`edit-gen-dom-${id}`).value.trim(),
+      floweringDays: document.getElementById(`edit-gen-flow-${id}`).value.trim(),
+      notes: document.getElementById(`edit-gen-notes-${id}`).value.trim(),
+      urlCannaConnection: document.getElementById(`edit-gen-url-cc-${id}`).value.trim() || null,
+      urlSeedFinder: document.getElementById(`edit-gen-url-sf-${id}`).value.trim() || null,
+    };
+
+    // PATCH parcial: solo los campos que cambiaron respecto al original
+    const original = geneticaOriginalEnEdicion || {};
+    const parcial = {};
+    for (const k of Object.keys(nuevos)) {
+      if ((original[k] || '') !== (nuevos[k] || '')) {
+        parcial[k] = nuevos[k];
+      }
+    }
+
+    if (Object.keys(parcial).length === 0) {
+      // No cambió nada, solo salir del modo edición
+      delete item.editing;
+      geneticaOriginalEnEdicion = null;
+      renderGeneticsLibrary();
+      return;
+    }
+
+    try {
+      const guardado = await apiFetch(`/api/genetics/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify(parcial),
+      });
+
+      Object.assign(item, guardado);
+      delete item.editing;
+      geneticaOriginalEnEdicion = null;
+      renderGeneticsLibrary();
+    } catch (err) {
+      console.error('Error al actualizar genética:', err);
+      alert('No se pudo actualizar la genética: ' + err.message);
+    }
   }
 
   function cancelGeneticsEdit(id) {
-    alert('Modo migración 5.2: las escrituras de genéticas están deshabilitadas.');
+    const item = geneticsBook.find(g => String(g.id) === String(id));
+    if (item) { delete item.editing; }
+    geneticaOriginalEnEdicion = null;
+    renderGeneticsLibrary();
   }
 
-  function deleteGeneticsBook(id) {
-    alert('Modo migración 5.2: las escrituras de genéticas están deshabilitadas.');
+  // [FASE 5.3] deleteGeneticsBook hace DELETE contra Supabase
+  async function deleteGeneticsBook(id) {
+    if (!confirm('¿Eliminar esta genética?')) return;
+    try {
+      await apiFetch(`/api/genetics/${id}`, { method: 'DELETE' });
+      geneticsBook = geneticsBook.filter(g => String(g.id) !== String(id));
+      renderGeneticsLibrary();
+    } catch (err) {
+      console.error('Error al borrar genética:', err);
+      alert('No se pudo borrar la genética: ' + err.message);
+    }
   }
+
+  // =====================================================================
+  // DELIVERIES — LECTURA Y ESCRITURA
+  // =====================================================================
 
   function renderDeliveries() {
     const container = document.getElementById('deliveriesContainer');
@@ -1561,18 +1968,76 @@
   }
 
   function openDeliveryModal() {
-    alert('Modo migración 5.2: las escrituras de retiros están deshabilitadas. Se activan en el sub-paso 5.3.');
+    document.getElementById('inputDeliveryDate').value = new Date().toISOString().split('T')[0];
+    document.getElementById('cupoWarningBox').classList.add('hidden');
+    document.getElementById('deliveryModal').classList.remove('hidden');
+    checkCupoLive();
   }
   function closeDeliveryModal() { document.getElementById('deliveryModal').classList.add('hidden'); }
 
-  function saveDelivery(e) {
+  // [FASE 5.3] saveDelivery: convierte memberName → memberId y hace POST.
+  async function saveDelivery(e) {
     e.preventDefault();
-    alert('Modo migración 5.2: las escrituras de retiros están deshabilitadas. Se activan en el sub-paso 5.3.');
+    const memberName = document.getElementById('inputDeliveryMember').value;
+    const grams = Number(document.getElementById('inputDeliveryGrams').value);
+    const fecha = document.getElementById('inputDeliveryDate').value;
+
+    // Buscar el socio por nombre (case-insensitive) para obtener su UUID
+    const socio = members.find(m => (m.name || '').toLowerCase() === memberName.toLowerCase());
+    if (!socio) {
+      alert('No se encontró el socio seleccionado. Probá recargar la página.');
+      return;
+    }
+
+    const anio = anioDeFecha(fecha);
+    const yaAcumulado = gramosAcumuladosAnio(memberName, anio);
+
+    if (yaAcumulado + grams > CUPO_ANUAL_GRAMOS) {
+      if (!confirm(`Este retiro supera el cupo legal anual del IRCCA para ${memberName} (480g/año). ¿Registrarlo de todas formas?`)) return;
+    }
+
+    try {
+      const guardado = await apiFetch('/api/deliveries', {
+        method: 'POST',
+        body: JSON.stringify({
+          memberId: socio.id,
+          date: fecha,
+          species: document.getElementById('inputDeliverySpecies').value,
+          grams: grams,
+        }),
+      });
+
+      deliveries.push(guardado);
+      renderDeliveries();
+      renderMembers();
+      renderHomeDashboard();
+      updateKPIs();
+      closeDeliveryModal();
+    } catch (err) {
+      console.error('Error al guardar retiro:', err);
+      alert('No se pudo guardar el retiro: ' + err.message);
+    }
   }
 
-  function deleteDelivery(id) {
-    alert('Modo migración 5.2: las escrituras de retiros están deshabilitadas. Se activan en el sub-paso 5.3.');
+  // [FASE 5.3] deleteDelivery hace DELETE contra Supabase
+  async function deleteDelivery(id) {
+    if (!confirm('¿Eliminar retiro registrado?')) return;
+    try {
+      await apiFetch(`/api/deliveries/${id}`, { method: 'DELETE' });
+      deliveries = deliveries.filter(d => Number(d.id) !== Number(id));
+      renderDeliveries();
+      renderMembers();
+      renderHomeDashboard();
+      updateKPIs();
+    } catch (err) {
+      console.error('Error al borrar retiro:', err);
+      alert('No se pudo borrar el retiro: ' + err.message);
+    }
   }
+
+  // =====================================================================
+  // MEMBERS (ya funcionaba desde 5.2, se mantiene igual)
+  // =====================================================================
 
   let cedulasVisibles = false;
   window.toggleCedulaVisibility = function() {
@@ -1650,8 +2115,6 @@
   }
   function closeMemberModal() { document.getElementById('memberModal').classList.add('hidden'); }
 
-  // [FASE 5.2] editMember ahora abre el modal con los datos del socio
-  // que se está editando.
   function editMember(id) {
     const m = members.find(s => String(s.id) === String(id));
     if (!m) {
@@ -1669,8 +2132,6 @@
     document.getElementById('memberModal').classList.remove('hidden');
   }
 
-  // [FASE 5.2] saveMember ahora hace POST (nuevo) o PATCH (edición)
-  // contra Supabase, y actualiza el array en memoria con la respuesta.
   async function saveMember(e) {
     e.preventDefault();
     const editId = document.getElementById('memberEditId').value;
@@ -1715,24 +2176,23 @@
     }
   }
 
-  // [FASE 5.2] deleteMember ahora hace DELETE contra Supabase.
   async function deleteMember(id) {
     if (!confirm('¿Deseas quitar este socio? Esto también eliminará todos sus retiros registrados.')) return;
     try {
       await apiFetch(`/api/members/${id}`, { method: 'DELETE' });
       members = members.filter(s => String(s.id) !== String(id));
-      // Los retiros del socio se borran por CASCADE en Supabase, así que
-      // los sacamos también del array en memoria.
-      const nombreSocio = (m => m ? m.name : null)(members.find(x => String(x.id) === String(id)));
       renderMembers();
       populateMemberSelect();
-      // Refrescamos todo desde Supabase para reflejar la cascada.
       await cargarDatosDesdeSupabase();
     } catch (err) {
       console.error('Error al borrar socio:', err);
       alert('No se pudo borrar el socio: ' + err.message);
     }
   }
+
+  // =====================================================================
+  // GRÁFICOS
+  // =====================================================================
 
   let chart1, chart2;
   function initCharts() {
@@ -1788,7 +2248,7 @@
   }
 
   function importDataJSON(event) {
-    alert('Modo migración 5.2: la importación de respaldos está deshabilitada temporalmente. Se activa en 5.3.');
+    alert('Para restaurar un respaldo completo, usá el endpoint /api/importar-respaldo desde la consola del navegador.');
   }
 
   // Exposición global
