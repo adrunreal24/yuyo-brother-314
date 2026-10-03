@@ -1568,32 +1568,53 @@
       const card = document.createElement('div');
       card.className = 'p-4 rounded-xl border border-green-200 bg-gradient-to-br from-white to-green-50/30 shadow-sm flex flex-col justify-between space-y-3';
 
-      const urlCC = item.urlCannaConnection;
-      const urlSF = item.urlSeedFinder;
-      card.innerHTML = `
-        <div>
-          <div class="flex justify-between items-start">
-            <h4 class="font-bold text-green-900 text-sm sm:text-base">${escapeHtml(item.name)}</h4>
-            <div class="flex space-x-1">
-              <button onclick="enableGeneticsEdit('${item.id}')" class="admin-only text-slate-400 hover:text-emerald-600 p-0.5"><i data-lucide="edit" class="w-3.5 h-3.5"></i></button>
-              <button onclick="deleteGeneticsBook('${item.id}')" class="admin-only text-slate-400 hover:text-red-500 p-0.5"><i data-lucide="trash" class="w-3.5 h-3.5"></i></button>
+      if (item.editing) {
+        // MODO EDICIÓN: muestra inputs de texto en vez de la tarjeta de lectura
+        card.innerHTML = `
+          <div class="space-y-2">
+            <input type="text" id="edit-gen-name-${item.id}" value="${escapeHtml(item.name || '')}" placeholder="Nombre" class="w-full text-xs p-1.5 border border-green-300 rounded">
+            <div class="grid grid-cols-2 gap-2">
+              <input type="text" id="edit-gen-dom-${item.id}" value="${escapeHtml(item.dominance || '')}" placeholder="Dominancia" class="text-xs p-1.5 border border-green-300 rounded">
+              <input type="text" id="edit-gen-flow-${item.id}" value="${escapeHtml(item.floweringDays || '')}" placeholder="Días floración" class="text-xs p-1.5 border border-green-300 rounded">
             </div>
+            <textarea id="edit-gen-notes-${item.id}" rows="3" placeholder="Observaciones" class="w-full text-xs p-1.5 border border-green-300 rounded">${escapeHtml(item.notes || '')}</textarea>
+            <input type="text" id="edit-gen-url-cc-${item.id}" value="${escapeHtml(item.urlCannaConnection || '')}" placeholder="Link CannaConnection" class="w-full text-xs p-1.5 border border-green-300 rounded">
+            <input type="text" id="edit-gen-url-sf-${item.id}" value="${escapeHtml(item.urlSeedFinder || '')}" placeholder="Link SeedFinder" class="w-full text-xs p-1.5 border border-green-300 rounded">
           </div>
-          <div class="flex items-center space-x-2 mt-1">
-            <span class="bg-green-100 text-green-800 text-[10px] font-bold px-2 py-0.5 rounded">${escapeHtml(item.dominance || '')}</span>
-            <span class="text-[10px] text-slate-500 font-medium">${escapeHtml(item.floweringDays || '')}</span>
+          <div class="flex justify-end space-x-2 pt-2 border-t border-green-100">
+            <button onclick="saveGeneticsEdit('${item.id}')" class="bg-emerald-700 text-white text-xs px-3 py-1 rounded hover:bg-emerald-800">Guardar</button>
+            <button onclick="cancelGeneticsEdit('${item.id}')" class="bg-slate-200 text-slate-700 text-xs px-3 py-1 rounded hover:bg-slate-300">Cancelar</button>
           </div>
-          <p class="text-xs text-slate-600 mt-2 line-clamp-4 leading-relaxed">${escapeHtml(item.notes || 'Sin observaciones.')}</p>
-        </div>
-        <div class="pt-2 border-t border-green-100 flex flex-col space-y-1">
-          ${safeUrl(urlCC)
-            ? `<a href="${escapeHtml(safeUrl(urlCC))}" target="_blank" rel="noopener" class="text-[11px] text-emerald-700 hover:underline font-semibold flex items-center space-x-1"><i data-lucide="external-link" class="w-3 h-3"></i><span>Ver en CannaConnection</span></a>`
-            : `<span class="text-[11px] text-slate-300 font-medium flex items-center space-x-1"><i data-lucide="external-link" class="w-3 h-3"></i><span>No encontrada en CannaConnection</span></span>`}
-          ${safeUrl(urlSF)
-            ? `<a href="${escapeHtml(safeUrl(urlSF))}" target="_blank" rel="noopener" class="text-[11px] text-emerald-700 hover:underline font-semibold flex items-center space-x-1"><i data-lucide="external-link" class="w-3 h-3"></i><span>Ver en SeedFinder</span></a>`
-            : `<span class="text-[11px] text-slate-300 font-medium flex items-center space-x-1"><i data-lucide="external-link" class="w-3 h-3"></i><span>No encontrada en SeedFinder</span></span>`}
-        </div>
-      `;
+        `;
+      } else {
+        // MODO LECTURA: tarjeta normal con los datos y los links
+        const urlCC = item.urlCannaConnection;
+        const urlSF = item.urlSeedFinder;
+        card.innerHTML = `
+          <div>
+            <div class="flex justify-between items-start">
+              <h4 class="font-bold text-green-900 text-sm sm:text-base">${escapeHtml(item.name)}</h4>
+              <div class="flex space-x-1">
+                <button onclick="enableGeneticsEdit('${item.id}')" class="admin-only text-slate-400 hover:text-emerald-600 p-0.5" title="Editar"><i data-lucide="edit" class="w-3.5 h-3.5"></i></button>
+                <button onclick="deleteGeneticsBook('${item.id}')" class="admin-only text-slate-400 hover:text-red-500 p-0.5" title="Eliminar"><i data-lucide="trash" class="w-3.5 h-3.5"></i></button>
+              </div>
+            </div>
+            <div class="flex items-center space-x-2 mt-1">
+              <span class="bg-green-100 text-green-800 text-[10px] font-bold px-2 py-0.5 rounded">${escapeHtml(item.dominance || '')}</span>
+              <span class="text-[10px] text-slate-500 font-medium">${escapeHtml(item.floweringDays || '')}</span>
+            </div>
+            <p class="text-xs text-slate-600 mt-2 line-clamp-4 leading-relaxed">${escapeHtml(item.notes || 'Sin observaciones.')}</p>
+          </div>
+          <div class="pt-2 border-t border-green-100 flex flex-col space-y-1">
+            ${safeUrl(urlCC)
+              ? `<a href="${escapeHtml(safeUrl(urlCC))}" target="_blank" rel="noopener" class="text-[11px] text-emerald-700 hover:underline font-semibold flex items-center space-x-1"><i data-lucide="external-link" class="w-3 h-3"></i><span>Ver en CannaConnection</span></a>`
+              : `<span class="text-[11px] text-slate-300 font-medium flex items-center space-x-1"><i data-lucide="external-link" class="w-3 h-3"></i><span>No encontrada en CannaConnection</span></span>`}
+            ${safeUrl(urlSF)
+              ? `<a href="${escapeHtml(safeUrl(urlSF))}" target="_blank" rel="noopener" class="text-[11px] text-emerald-700 hover:underline font-semibold flex items-center space-x-1"><i data-lucide="external-link" class="w-3 h-3"></i><span>Ver en SeedFinder</span></a>`
+              : `<span class="text-[11px] text-slate-300 font-medium flex items-center space-x-1"><i data-lucide="external-link" class="w-3 h-3"></i><span>No encontrada en SeedFinder</span></span>`}
+          </div>
+        `;
+      }
       container.appendChild(card);
     });
     lucide.createIcons();
