@@ -1,6 +1,2 @@
-name = "registro"
-compatibility_date = "2026-10-02"
-
-[assets]
-directory = "./public"
-not_found_handling = "single-page-application"
+# Este archivo ya no se usa. La app se deploya con Cloudflare Pages
+# desde la carpeta public/.
