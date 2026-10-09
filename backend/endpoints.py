@@ -12,6 +12,8 @@ Diseño:
       404 → recurso no encontrado
       500 → error interno (Supabase caído, credenciales mal, etc.)
   - Todos los endpoints usan service_role key, así que RLS no bloquea.
+  - Los endpoints CRUD requieren autenticación de Firebase Auth
+    (header Authorization: Bearer <idToken>).
 
 Nota sobre supabase-py:
   En la librería de Python NO se puede encadenar .select() después de
@@ -24,6 +26,7 @@ import unicodedata
 from flask import jsonify, request
 from supabase_client import get_client
 from auth_utils import requerir_autenticacion
+
 
 # ---------------------------------------------------------------------
 # Utilidades generales
@@ -46,11 +49,6 @@ def _manejar_excepcion(e, contexto=""):
 
 
 def _normalizar_nombre(nombre):
-    """Normaliza un nombre para comparar de forma tolerante:
-    - Quita acentos (NFKD + ascii)
-    - Pasa a minúsculas
-    - Colapsa espacios múltiples
-    Se usa para cruzar memberName de retiros contra name de socios."""
     if not nombre:
         return ""
     t = unicodedata.normalize("NFKD", str(nombre)).encode("ascii", "ignore").decode("ascii")
@@ -217,12 +215,10 @@ def _dict_a_fila_genetics(datos):
 
 
 # =====================================================================
-# IMPORTACIÓN DE RESPALDO (Firestore → Supabase)
+# IMPORTACIÓN DE RESPALDO
 # =====================================================================
 
 def _validar_token_import():
-    """Verifica el header Authorization contra la variable de entorno
-    IMPORT_TOKEN. Devuelve True si es válido, False si no."""
     token_esperado = os.environ.get("IMPORT_TOKEN", "").strip()
     if not token_esperado:
         return False
@@ -234,8 +230,6 @@ def _validar_token_import():
 
 
 def _importar_socios(client, members):
-    """Inserta todos los socios. Devuelve (mapa_nombre_normalizado → uuid,
-    lista_de_socios_insertados)."""
     filas = []
     for m in members:
         fila = {
@@ -250,14 +244,11 @@ def _importar_socios(client, members):
             filas.append(fila)
 
     if not filas:
-        return {}, []
+        return {}, [], []
 
     res = client.table("members").insert(filas).execute()
     insertados = res.data or []
 
-    # Construimos el mapa normalizado → uuid para cruzar con retiros.
-    # Si hay dos socios con el mismo nombre normalizado, nos quedamos con
-    # el primero y avisamos (no debería pasar, pero por las dudas).
     mapa = {}
     duplicados = []
     for s in insertados:
@@ -270,8 +261,6 @@ def _importar_socios(client, members):
 
 
 def _importar_deliveries(client, deliveries, mapa_socios):
-    """Inserta todos los retiros cruzando memberName contra el mapa de
-    socios. Devuelve (cantidad_insertada, lista_huerfanos)."""
     filas = []
     huerfanos = []
 
@@ -298,7 +287,6 @@ def _importar_deliveries(client, deliveries, mapa_socios):
 
 
 def _importar_plant_lots(client, lots):
-    """Inserta los lotes. Devuelve (cantidad, mapa_id_original → nuevo_id)."""
     filas = []
     ids_originales = []
 
@@ -334,8 +322,6 @@ def _importar_plant_lots(client, lots):
 
 
 def _importar_harvests(client, harvests, mapa_lotes):
-    """Inserta las cosechas, mapeando lotId original al nuevo id del lote
-    (o null si no matchea)."""
     filas = []
     for h in harvests:
         lot_id_original = h.get("lotId")
@@ -361,7 +347,6 @@ def _importar_harvests(client, harvests, mapa_lotes):
 
 
 def _importar_genetics(client, genetics):
-    """Inserta las genéticas."""
     filas = []
     for g in genetics:
         fila = {
@@ -390,20 +375,11 @@ def registrar_endpoints(app):
     """Registra todos los endpoints CRUD en la app de Flask."""
 
     # ================================================================
-    # IMPORTACIÓN DE RESPALDO
+    # IMPORTACIÓN DE RESPALDO (usa IMPORT_TOKEN, NO Firebase Auth)
     # ================================================================
 
     @app.route("/api/importar-respaldo", methods=["POST"])
     def importar_respaldo():
-        """
-        Importa un respaldo JSON completo a Supabase.
-
-        IMPORTANTE:
-          - Borra TODAS las tablas antes de insertar. Es idempotente:
-            podés re-ejecutarlo sin miedo a duplicados.
-          - Requiere header Authorization: Bearer <IMPORT_TOKEN>.
-          - El token se lee de la variable de entorno IMPORT_TOKEN.
-        """
         if not _validar_token_import():
             return _respuesta_error("Token inválido o ausente.", 401)
 
@@ -424,38 +400,20 @@ def registrar_endpoints(app):
         client = get_client()
 
         try:
-            # 1. Vaciar todas las tablas. CASCADE borra también las que
-            # dependen por FK (deliveries depende de members; harvests
-            # depende de plant_lots).
-            client.rpc("truncate_all_tables").execute()
-        except Exception:
-            # Si la función RPC no existe todavía, hacemos el borrado
-            # manual en orden inverso a las dependencias.
-            try:
-                client.table("deliveries").delete().neq("id", 0).execute()
-                client.table("harvests").delete().neq("id", 0).execute()
-                client.table("plant_lots").delete().neq("id", 0).execute()
-                client.table("genetics").delete().neq("id", 0).execute()
-                client.table("members").delete().neq("id", "00000000-0000-0000-0000-000000000000").execute()
-            except Exception as e2:
-                return _respuesta_error(f"No se pudieron vaciar las tablas: {e2}", 500)
+            client.table("deliveries").delete().neq("id", 0).execute()
+            client.table("harvests").delete().neq("id", 0).execute()
+            client.table("plant_lots").delete().neq("id", 0).execute()
+            client.table("genetics").delete().neq("id", 0).execute()
+            client.table("members").delete().neq("id", "00000000-0000-0000-0000-000000000000").execute()
+        except Exception as e2:
+            return _respuesta_error(f"No se pudieron vaciar las tablas: {e2}", 500)
 
         try:
-            # 2. Socios (primero, porque deliveries depende de ellos)
             mapa_socios, socios_insertados, duplicados = _importar_socios(client, members_in)
-
-            # 3. Retiros (cruzan por nombre normalizado)
             n_deliveries, huerfanos = _importar_deliveries(client, deliveries_in, mapa_socios)
-
-            # 4. Lotes
             n_lots, mapa_lotes = _importar_plant_lots(client, plant_lots_in)
-
-            # 5. Cosechas (cruzan lotId original → nuevo id)
             n_harvests = _importar_harvests(client, harvests_in, mapa_lotes)
-
-            # 6. Genéticas
             n_genetics = _importar_genetics(client, genetics_in)
-
         except Exception as e:
             return _respuesta_error(f"Error durante la importación: {e}", 500)
 
@@ -484,7 +442,7 @@ def registrar_endpoints(app):
     # ================================================================
 
     @app.route("/api/members", methods=["GET"])
-  @requerir_autenticacion
+    @requerir_autenticacion
     def listar_members():
         try:
             res = get_client().table("members").select("*").order("name").execute()
@@ -493,7 +451,7 @@ def registrar_endpoints(app):
             return _manejar_excepcion(e, "listar_members")
 
     @app.route("/api/members", methods=["POST"])
-  @requerir_autenticacion
+    @requerir_autenticacion
     def crear_member():
         datos = request.json or {}
         if not datos.get("name"):
@@ -508,7 +466,7 @@ def registrar_endpoints(app):
             return _manejar_excepcion(e, "crear_member")
 
     @app.route("/api/members/<member_id>", methods=["PATCH"])
-  @requerir_autenticacion
+    @requerir_autenticacion
     def actualizar_member(member_id):
         datos = request.json or {}
         try:
@@ -521,7 +479,7 @@ def registrar_endpoints(app):
             return _manejar_excepcion(e, "actualizar_member")
 
     @app.route("/api/members/<member_id>", methods=["DELETE"])
-  @requerir_autenticacion
+    @requerir_autenticacion
     def borrar_member(member_id):
         try:
             res = get_client().table("members").delete().eq("id", member_id).execute()
@@ -536,7 +494,7 @@ def registrar_endpoints(app):
     # ================================================================
 
     @app.route("/api/deliveries", methods=["GET"])
-  @requerir_autenticacion
+    @requerir_autenticacion
     def listar_deliveries():
         try:
             res = (
@@ -551,7 +509,7 @@ def registrar_endpoints(app):
             return _manejar_excepcion(e, "listar_deliveries")
 
     @app.route("/api/deliveries", methods=["POST"])
-  @requerir_autenticacion
+    @requerir_autenticacion
     def crear_delivery():
         datos = request.json or {}
         if not datos.get("memberId"):
@@ -574,7 +532,7 @@ def registrar_endpoints(app):
             return _manejar_excepcion(e, "crear_delivery")
 
     @app.route("/api/deliveries/<int:delivery_id>", methods=["PATCH"])
-  @requerir_autenticacion
+    @requerir_autenticacion
     def actualizar_delivery(delivery_id):
         datos = request.json or {}
         try:
@@ -596,7 +554,7 @@ def registrar_endpoints(app):
             return _manejar_excepcion(e, "actualizar_delivery")
 
     @app.route("/api/deliveries/<int:delivery_id>", methods=["DELETE"])
-  @requerir_autenticacion
+    @requerir_autenticacion
     def borrar_delivery(delivery_id):
         try:
             res = get_client().table("deliveries").delete().eq("id", delivery_id).execute()
@@ -611,7 +569,7 @@ def registrar_endpoints(app):
     # ================================================================
 
     @app.route("/api/plant_lots", methods=["GET"])
-  @requerir_autenticacion
+    @requerir_autenticacion
     def listar_plant_lots():
         try:
             res = (
@@ -626,7 +584,7 @@ def registrar_endpoints(app):
             return _manejar_excepcion(e, "listar_plant_lots")
 
     @app.route("/api/plant_lots", methods=["POST"])
-  @requerir_autenticacion
+    @requerir_autenticacion
     def crear_plant_lot():
         datos = request.json or {}
         if not datos.get("genetics"):
@@ -647,7 +605,7 @@ def registrar_endpoints(app):
             return _manejar_excepcion(e, "crear_plant_lot")
 
     @app.route("/api/plant_lots/<int:lot_id>", methods=["PATCH"])
-  @requerir_autenticacion
+    @requerir_autenticacion
     def actualizar_plant_lot(lot_id):
         datos = request.json or {}
         try:
@@ -660,7 +618,7 @@ def registrar_endpoints(app):
             return _manejar_excepcion(e, "actualizar_plant_lot")
 
     @app.route("/api/plant_lots/<int:lot_id>", methods=["DELETE"])
-  @requerir_autenticacion
+    @requerir_autenticacion
     def borrar_plant_lot(lot_id):
         try:
             res = get_client().table("plant_lots").delete().eq("id", lot_id).execute()
@@ -675,7 +633,7 @@ def registrar_endpoints(app):
     # ================================================================
 
     @app.route("/api/harvests", methods=["GET"])
-  @requerir_autenticacion
+    @requerir_autenticacion
     def listar_harvests():
         try:
             res = (
@@ -690,7 +648,7 @@ def registrar_endpoints(app):
             return _manejar_excepcion(e, "listar_harvests")
 
     @app.route("/api/harvests", methods=["POST"])
-  @requerir_autenticacion
+    @requerir_autenticacion
     def crear_harvest():
         datos = request.json or {}
         if not datos.get("genetics"):
@@ -709,7 +667,7 @@ def registrar_endpoints(app):
             return _manejar_excepcion(e, "crear_harvest")
 
     @app.route("/api/harvests/<int:harvest_id>", methods=["PATCH"])
-  @requerir_autenticacion
+    @requerir_autenticacion
     def actualizar_harvest(harvest_id):
         datos = request.json or {}
         try:
@@ -722,7 +680,7 @@ def registrar_endpoints(app):
             return _manejar_excepcion(e, "actualizar_harvest")
 
     @app.route("/api/harvests/<int:harvest_id>", methods=["DELETE"])
-  @requerir_autenticacion
+    @requerir_autenticacion
     def borrar_harvest(harvest_id):
         try:
             res = get_client().table("harvests").delete().eq("id", harvest_id).execute()
@@ -737,7 +695,7 @@ def registrar_endpoints(app):
     # ================================================================
 
     @app.route("/api/genetics", methods=["GET"])
-  @requerir_autenticacion
+    @requerir_autenticacion
     def listar_genetics():
         try:
             res = get_client().table("genetics").select("*").order("name").execute()
@@ -746,7 +704,7 @@ def registrar_endpoints(app):
             return _manejar_excepcion(e, "listar_genetics")
 
     @app.route("/api/genetics", methods=["POST"])
-  @requerir_autenticacion
+    @requerir_autenticacion
     def crear_genetics():
         datos = request.json or {}
         if not datos.get("name"):
@@ -761,7 +719,7 @@ def registrar_endpoints(app):
             return _manejar_excepcion(e, "crear_genetics")
 
     @app.route("/api/genetics/<int:genetics_id>", methods=["PATCH"])
-  @requerir_autenticacion
+    @requerir_autenticacion
     def actualizar_genetics(genetics_id):
         datos = request.json or {}
         try:
@@ -774,7 +732,7 @@ def registrar_endpoints(app):
             return _manejar_excepcion(e, "actualizar_genetics")
 
     @app.route("/api/genetics/<int:genetics_id>", methods=["DELETE"])
-  @requerir_autenticacion
+    @requerir_autenticacion
     def borrar_genetics(genetics_id):
         try:
             res = get_client().table("genetics").delete().eq("id", genetics_id).execute()
