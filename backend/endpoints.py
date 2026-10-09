@@ -23,7 +23,7 @@ import unicodedata
 
 from flask import jsonify, request
 from supabase_client import get_client
-
+from auth_utils import requerir_autenticacion
 
 # ---------------------------------------------------------------------
 # Utilidades generales
