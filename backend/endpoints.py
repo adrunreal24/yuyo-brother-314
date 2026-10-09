@@ -484,6 +484,7 @@ def registrar_endpoints(app):
     # ================================================================
 
     @app.route("/api/members", methods=["GET"])
+  @requerir_autenticacion
     def listar_members():
         try:
             res = get_client().table("members").select("*").order("name").execute()
@@ -492,6 +493,7 @@ def registrar_endpoints(app):
             return _manejar_excepcion(e, "listar_members")
 
     @app.route("/api/members", methods=["POST"])
+  @requerir_autenticacion
     def crear_member():
         datos = request.json or {}
         if not datos.get("name"):
@@ -506,6 +508,7 @@ def registrar_endpoints(app):
             return _manejar_excepcion(e, "crear_member")
 
     @app.route("/api/members/<member_id>", methods=["PATCH"])
+  @requerir_autenticacion
     def actualizar_member(member_id):
         datos = request.json or {}
         try:
@@ -518,6 +521,7 @@ def registrar_endpoints(app):
             return _manejar_excepcion(e, "actualizar_member")
 
     @app.route("/api/members/<member_id>", methods=["DELETE"])
+  @requerir_autenticacion
     def borrar_member(member_id):
         try:
             res = get_client().table("members").delete().eq("id", member_id).execute()
@@ -532,6 +536,7 @@ def registrar_endpoints(app):
     # ================================================================
 
     @app.route("/api/deliveries", methods=["GET"])
+  @requerir_autenticacion
     def listar_deliveries():
         try:
             res = (
@@ -546,6 +551,7 @@ def registrar_endpoints(app):
             return _manejar_excepcion(e, "listar_deliveries")
 
     @app.route("/api/deliveries", methods=["POST"])
+  @requerir_autenticacion
     def crear_delivery():
         datos = request.json or {}
         if not datos.get("memberId"):
@@ -568,6 +574,7 @@ def registrar_endpoints(app):
             return _manejar_excepcion(e, "crear_delivery")
 
     @app.route("/api/deliveries/<int:delivery_id>", methods=["PATCH"])
+  @requerir_autenticacion
     def actualizar_delivery(delivery_id):
         datos = request.json or {}
         try:
@@ -589,6 +596,7 @@ def registrar_endpoints(app):
             return _manejar_excepcion(e, "actualizar_delivery")
 
     @app.route("/api/deliveries/<int:delivery_id>", methods=["DELETE"])
+  @requerir_autenticacion
     def borrar_delivery(delivery_id):
         try:
             res = get_client().table("deliveries").delete().eq("id", delivery_id).execute()
@@ -603,6 +611,7 @@ def registrar_endpoints(app):
     # ================================================================
 
     @app.route("/api/plant_lots", methods=["GET"])
+  @requerir_autenticacion
     def listar_plant_lots():
         try:
             res = (
@@ -617,6 +626,7 @@ def registrar_endpoints(app):
             return _manejar_excepcion(e, "listar_plant_lots")
 
     @app.route("/api/plant_lots", methods=["POST"])
+  @requerir_autenticacion
     def crear_plant_lot():
         datos = request.json or {}
         if not datos.get("genetics"):
@@ -637,6 +647,7 @@ def registrar_endpoints(app):
             return _manejar_excepcion(e, "crear_plant_lot")
 
     @app.route("/api/plant_lots/<int:lot_id>", methods=["PATCH"])
+  @requerir_autenticacion
     def actualizar_plant_lot(lot_id):
         datos = request.json or {}
         try:
@@ -649,6 +660,7 @@ def registrar_endpoints(app):
             return _manejar_excepcion(e, "actualizar_plant_lot")
 
     @app.route("/api/plant_lots/<int:lot_id>", methods=["DELETE"])
+  @requerir_autenticacion
     def borrar_plant_lot(lot_id):
         try:
             res = get_client().table("plant_lots").delete().eq("id", lot_id).execute()
@@ -663,6 +675,7 @@ def registrar_endpoints(app):
     # ================================================================
 
     @app.route("/api/harvests", methods=["GET"])
+  @requerir_autenticacion
     def listar_harvests():
         try:
             res = (
@@ -677,6 +690,7 @@ def registrar_endpoints(app):
             return _manejar_excepcion(e, "listar_harvests")
 
     @app.route("/api/harvests", methods=["POST"])
+  @requerir_autenticacion
     def crear_harvest():
         datos = request.json or {}
         if not datos.get("genetics"):
@@ -695,6 +709,7 @@ def registrar_endpoints(app):
             return _manejar_excepcion(e, "crear_harvest")
 
     @app.route("/api/harvests/<int:harvest_id>", methods=["PATCH"])
+  @requerir_autenticacion
     def actualizar_harvest(harvest_id):
         datos = request.json or {}
         try:
@@ -707,6 +722,7 @@ def registrar_endpoints(app):
             return _manejar_excepcion(e, "actualizar_harvest")
 
     @app.route("/api/harvests/<int:harvest_id>", methods=["DELETE"])
+  @requerir_autenticacion
     def borrar_harvest(harvest_id):
         try:
             res = get_client().table("harvests").delete().eq("id", harvest_id).execute()
@@ -721,6 +737,7 @@ def registrar_endpoints(app):
     # ================================================================
 
     @app.route("/api/genetics", methods=["GET"])
+  @requerir_autenticacion
     def listar_genetics():
         try:
             res = get_client().table("genetics").select("*").order("name").execute()
@@ -729,6 +746,7 @@ def registrar_endpoints(app):
             return _manejar_excepcion(e, "listar_genetics")
 
     @app.route("/api/genetics", methods=["POST"])
+  @requerir_autenticacion
     def crear_genetics():
         datos = request.json or {}
         if not datos.get("name"):
@@ -743,6 +761,7 @@ def registrar_endpoints(app):
             return _manejar_excepcion(e, "crear_genetics")
 
     @app.route("/api/genetics/<int:genetics_id>", methods=["PATCH"])
+  @requerir_autenticacion
     def actualizar_genetics(genetics_id):
         datos = request.json or {}
         try:
@@ -755,6 +774,7 @@ def registrar_endpoints(app):
             return _manejar_excepcion(e, "actualizar_genetics")
 
     @app.route("/api/genetics/<int:genetics_id>", methods=["DELETE"])
+  @requerir_autenticacion
     def borrar_genetics(genetics_id):
         try:
             res = get_client().table("genetics").delete().eq("id", genetics_id).execute()
