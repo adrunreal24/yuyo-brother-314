@@ -767,29 +767,29 @@
   // API HELPERS
   // ---------------------------------------------------------------------
 
-async function apiFetch(path, options = {}) {
-  const headers = { 'Content-Type': 'application/json', ...(options.headers || {}) };
+  async function apiFetch(path, options = {}) {
+    const headers = { 'Content-Type': 'application/json', ...(options.headers || {}) };
 
-  // Agregar el token de Firebase si hay usuario logueado
-  if (auth.currentUser) {
-    try {
-      const token = await auth.currentUser.getIdToken();
-      headers['Authorization'] = `Bearer ${token}`;
-    } catch (err) {
-      console.warn('No se pudo obtener el token de Firebase:', err);
+    // Agregar el token de Firebase si hay usuario logueado
+    if (auth.currentUser) {
+      try {
+        const token = await auth.currentUser.getIdToken();
+        headers['Authorization'] = `Bearer ${token}`;
+      } catch (err) {
+        console.warn('No se pudo obtener el token de Firebase:', err);
+      }
     }
-  }
 
-  const res = await fetch(`${API_BASE}${path}`, {
-    ...options,
-    headers,
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    throw new Error(data.error || `Error ${res.status}`);
+    const res = await fetch(`${API_BASE}${path}`, {
+      ...options,
+      headers,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.error || `Error ${res.status}`);
+    }
+    return data;
   }
-  return data;
-}
 
   // ---------------------------------------------------------------------
   // AUTENTICACIÓN
@@ -876,13 +876,13 @@ async function apiFetch(path, options = {}) {
   async function cargarDatosDesdeSupabase() {
     setSyncStatus('connecting');
     try {
-      const [rMembers, rDeliveries, rPlantLots, rHarvests, rGenetics] = await Promise.all([
-  apiFetch('/api/members'),
-  apiFetch('/api/deliveries'),
-  apiFetch('/api/plant_lots'),
-  apiFetch('/api/harvests'),
-  apiFetch('/api/genetics'),
-]);
+           const [rMembers, rDeliveries, rPlantLots, rHarvests, rGenetics] = await Promise.all([
+        apiFetch('/api/members'),
+        apiFetch('/api/deliveries'),
+        apiFetch('/api/plant_lots'),
+        apiFetch('/api/harvests'),
+        apiFetch('/api/genetics'),
+      ]);
 
       members     = Array.isArray(rMembers)    ? rMembers    : [];
       deliveries  = Array.isArray(rDeliveries) ? rDeliveries : [];
@@ -1700,11 +1700,24 @@ if (auth.currentUser) {
     headers['Authorization'] = `Bearer ${token}`;
   } catch (err) { /* seguir sin token, va a fallar con 401 */ }
 }
-const response = await fetch(`${API_BASE}/api/extraer-genetica`, {
-  method: 'POST',
-  headers,
-  body: JSON.stringify({...})
-});
+      const headers = { 'Content-Type': 'application/json' };
+      if (auth.currentUser) {
+        try {
+          const token = await auth.currentUser.getIdToken();
+          headers['Authorization'] = `Bearer ${token}`;
+        } catch (err) {
+          console.warn('No se pudo obtener el token:', err);
+        }
+      }
+      const response = await fetch(`${API_BASE}/api/extraer-genetica`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          nombre: nameInput,
+          link_cannaconnection: manualCC || undefined,
+          link_seedfinder: manualSF || undefined
+        })
+      });
       const data = await response.json();
 
       if (response.ok) {
