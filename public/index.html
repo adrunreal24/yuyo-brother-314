@@ -679,6 +679,7 @@
   const app = initializeApp(firebaseConfig);
   const db = getFirestore(app);
   const auth = getAuth(app);
+  window.__debug = { auth, CONFIG };
 
   const API_BASE = CONFIG.urls.apiBase;
   
