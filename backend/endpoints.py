@@ -553,7 +553,7 @@ def registrar_endpoints(app):
         except Exception as e:
             return _manejar_excepcion(e, "actualizar_delivery")
 
-    @app.route("/api/deliveries/<int:delivery_id>", methods=["DELETE"])
+       @app.route("/api/deliveries/<int:delivery_id>", methods=["DELETE"])
     @requerir_autenticacion
     def borrar_delivery(delivery_id):
         try:
@@ -563,7 +563,8 @@ def registrar_endpoints(app):
             return jsonify({"ok": True, "id": delivery_id})
         except Exception as e:
             return _manejar_excepcion(e, "borrar_delivery")
-              @app.route("/api/deliveries/bulk", methods=["POST"])
+
+    @app.route("/api/deliveries/bulk", methods=["POST"])
     @requerir_autenticacion
     def crear_deliveries_bulk():
         """
