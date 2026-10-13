@@ -563,6 +563,139 @@ def registrar_endpoints(app):
             return jsonify({"ok": True, "id": delivery_id})
         except Exception as e:
             return _manejar_excepcion(e, "borrar_delivery")
+              @app.route("/api/deliveries/bulk", methods=["POST"])
+    @requerir_autenticacion
+    def crear_deliveries_bulk():
+        """
+        Crea múltiples retiros de una sola vez.
+
+        Body esperado:
+          {
+            "date": "YYYY-MM-DD",
+            "deliveries": [
+              { "memberId": "uuid", "species": "Indica", "grams": 20 },
+              ...
+            ]
+          }
+
+        Validaciones por fila:
+          - memberId debe ser un UUID de socio existente.
+          - grams debe ser un número > 0.
+          - species debe ser texto no vacío.
+
+        Comportamiento:
+          - Las filas válidas se insertan.
+          - Las filas inválidas se reportan con su índice original.
+          - Máximo 50 filas por request.
+        """
+        datos = request.json or {}
+        fecha = (datos.get("date") or "").strip()
+        filas = datos.get("deliveries") or []
+
+        if not fecha:
+            return _respuesta_error("El campo 'date' es obligatorio.", 400)
+        if not isinstance(filas, list) or len(filas) == 0:
+            return _respuesta_error("El campo 'deliveries' debe ser un array con al menos 1 fila.", 400)
+        if len(filas) > 50:
+            return _respuesta_error("Máximo 50 retiros por request.", 400)
+
+        client = get_client()
+
+        # 1. Validar la fecha
+        try:
+            import datetime as _dt
+            _dt.date.fromisoformat(fecha)
+        except ValueError:
+            return _respuesta_error(f"Fecha inválida: '{fecha}'. Formato esperado: YYYY-MM-DD.", 400)
+
+        # 2. Recolectar los memberId únicos y verificar que existan
+        member_ids = set()
+        for fila in filas:
+            mid = (fila.get("memberId") or "").strip()
+            if mid:
+                member_ids.add(mid)
+
+        socios_existentes = set()
+        if member_ids:
+            try:
+                res = client.table("members").select("id").in_("id", list(member_ids)).execute()
+                socios_existentes = {s["id"] for s in (res.data or [])}
+            except Exception as e:
+                return _manejar_excepcion(e, "crear_deliveries_bulk.validar_socios")
+
+        # 3. Validar cada fila y separar válidas de fallidas
+        filas_validas = []
+        fallidos = []
+
+        for idx, fila in enumerate(filas):
+            mid = (fila.get("memberId") or "").strip()
+            species = (fila.get("species") or "").strip()
+            grams = fila.get("grams")
+
+            if not mid:
+                fallidos.append({"index": idx, "memberId": mid, "error": "Falta el memberId."})
+                continue
+            if mid not in socios_existentes:
+                fallidos.append({"index": idx, "memberId": mid, "error": "El socio no existe."})
+                continue
+            if not species:
+                fallidos.append({"index": idx, "memberId": mid, "error": "Falta la especie."})
+                continue
+            try:
+                grams_num = float(grams)
+                if grams_num <= 0:
+                    raise ValueError()
+            except (TypeError, ValueError):
+                fallidos.append({"index": idx, "memberId": mid, "error": "Los gramos deben ser un número positivo."})
+                continue
+
+            filas_validas.append({
+                "member_id": mid,
+                "date": fecha,
+                "species": species,
+                "grams": grams_num,
+                "_original_index": idx,
+            })
+
+        # 4. Insertar las filas válidas
+        guardados = []
+        if filas_validas:
+            try:
+                filas_para_insertar = [{k: v for k, v in f.items() if k != "_original_index"} for f in filas_validas]
+                res = client.table("deliveries").insert(filas_para_insertar).execute()
+                insertados = res.data or []
+
+                # Cruzar con los índices originales para armar la respuesta
+                for idx_original, insertado in zip([f["_original_index"] for f in filas_validas], insertados):
+                    guardados.append({
+                        "index": idx_original,
+                        "id": insertado.get("id"),
+                        "memberId": insertado.get("member_id"),
+                        "date": insertado.get("date"),
+                        "species": insertado.get("species"),
+                        "grams": float(insertado.get("grams") or 0),
+                    })
+            except Exception as e:
+                return _manejar_excepcion(e, "crear_deliveries_bulk.insertar")
+
+        # 5. Enriquecer los guardados con el nombre del socio
+        if guardados:
+            try:
+                ids_socios = {g["memberId"] for g in guardados}
+                res = client.table("members").select("id, name").in_("id", list(ids_socios)).execute()
+                mapa_nombres = {s["id"]: s["name"] for s in (res.data or [])}
+                for g in guardados:
+                    g["memberName"] = mapa_nombres.get(g["memberId"])
+            except Exception:
+                for g in guardados:
+                    g["memberName"] = None
+
+        return jsonify({
+            "ok": True,
+            "guardados": len(guardados),
+            "fallidos": fallidos,
+            "deliveries": guardados,
+        }), 201
 
     # ================================================================
     # PLANT_LOTS
