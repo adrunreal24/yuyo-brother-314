@@ -192,3 +192,27 @@ El proyecto pasó por las siguientes fases. Sirve como documentación histórica
 
 Firestore quedó inactivo sin acceso como archivo histórico.
 Supabase es la única fuente de verdad desde octubre 2026.
+
+---
+
+## Funcionalidades destacadas
+
+### Registro de retiros múltiples
+
+El panel permite registrar **varios retiros del mismo día en una sola operación**:
+
+1. Ir a **Historial Retiros** → **Registrar Retiros del Día**.
+2. Completar la tabla con un socio por fila (socio, especie, gramos).
+3. El sistema valida en tiempo real:
+   - **Verde:** fila correcta.
+   - **Amarillo:** advertencia (socio duplicado o ya tiene retiro ese día).
+   - **Rojo:** error (falta socio, gramos inválidos, supera el cupo anual).
+4. Guardar. Todos los retiros válidos se guardan de una sola vez.
+
+**Detalles técnicos:**
+- Máximo 50 filas por carga.
+- Endpoint: `POST /api/deliveries/bulk`.
+- Si una fila falla, las demás se guardan igual. El backend devuelve un
+  reporte con las filas que fallaron y por qué.
+- Los gramos por retiro están limitados a `CONFIG.limites.gramosMaxPorRetiro`
+  (por defecto: 40 g).
