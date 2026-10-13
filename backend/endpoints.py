@@ -21,9 +21,14 @@ Nota sobre supabase-py:
 """
 
 import os
+import uuid
 import unicodedata
+from datetime import datetime
 
-from flask import jsonify, request
+from flask import jsonify, request, send_file
+from werkzeug.utils import secure_filename
+from io import BytesIO
+
 from supabase_client import get_client
 from auth_utils import requerir_autenticacion
 
