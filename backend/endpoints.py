@@ -880,3 +880,222 @@ def registrar_endpoints(app):
             return jsonify({"ok": True, "id": genetics_id})
         except Exception as e:
             return _manejar_excepcion(e, "borrar_genetics")
+
+    # ================================================================
+    # LIBRARY (Biblioteca de documentos PDF)
+    # ================================================================
+
+    CATEGORIAS_VALIDAS = {
+        "Reglamento Interno",
+        "Guía de Cultivo",
+        "Ficha de Genética",
+        "Acta de Asamblea",
+        "Otro",
+    }
+    MAX_PDF_BYTES = 20 * 1024 * 1024  # 20 MB
+    BUCKET_NAME = "library-documents"
+
+    def _fila_library_a_dict(fila):
+        return {
+            "id": fila.get("id"),
+            "title": fila.get("title"),
+            "description": fila.get("description"),
+            "category": fila.get("category"),
+            "filePath": fila.get("file_path"),
+            "fileSize": fila.get("file_size"),
+            "mimeType": fila.get("mime_type"),
+            "uploadedBy": fila.get("uploaded_by"),
+            "uploadedByEmail": fila.get("uploaded_by_email"),
+            "uploadedAt": fila.get("uploaded_at"),
+            "downloadCount": fila.get("download_count") or 0,
+        }
+
+    @app.route("/api/library", methods=["GET"])
+    @requerir_autenticacion
+    def listar_library():
+        try:
+            res = (
+                get_client()
+                .table("library_documents")
+                .select("*")
+                .order("uploaded_at", desc=True)
+                .execute()
+            )
+            return jsonify([_fila_library_a_dict(f) for f in res.data])
+        except Exception as e:
+            return _manejar_excepcion(e, "listar_library")
+
+    @app.route("/api/library", methods=["POST"])
+    @requerir_autenticacion
+    def subir_library():
+        # Validar que sea multipart/form-data
+        if "file" not in request.files:
+            return _respuesta_error("Falta el archivo PDF (campo 'file').", 400)
+
+        archivo = request.files["file"]
+        title = (request.form.get("title") or "").strip()
+        description = (request.form.get("description") or "").strip() or None
+        category = (request.form.get("category") or "").strip()
+
+        if not title:
+            return _respuesta_error("El campo 'title' es obligatorio.", 400)
+        if not category:
+            return _respuesta_error("El campo 'category' es obligatorio.", 400)
+        if category not in CATEGORIAS_VALIDAS:
+            return _respuesta_error(
+                f"Categoría inválida. Debe ser una de: {', '.join(sorted(CATEGORIAS_VALIDAS))}.",
+                400,
+            )
+
+        # Validar el archivo
+        if not archivo or not archivo.filename:
+            return _respuesta_error("No se recibió ningún archivo.", 400)
+
+        # Verificar tipo MIME
+        if archivo.mimetype != "application/pdf":
+            return _respuesta_error(
+                f"El archivo debe ser PDF. Recibido: {archivo.mimetype}.", 400
+            )
+
+        # Leer el contenido y verificar tamaño
+        contenido = archivo.read()
+        if len(contenido) == 0:
+            return _respuesta_error("El archivo está vacío.", 400)
+        if len(contenido) > MAX_PDF_BYTES:
+            return _respuesta_error(
+                f"El archivo supera el límite de {MAX_PDF_BYTES // 1024 // 1024} MB.", 400
+            )
+
+        # Generar nombre único para el archivo en el bucket
+        extension = ".pdf"
+        nombre_seguro = secure_filename(archivo.filename.rsplit(".", 1)[0]) or "documento"
+        timestamp = datetime.utcnow().strftime("%Y%m%d%H%M%S")
+        sufijo = uuid.uuid4().hex[:8]
+        file_path = f"{timestamp}_{sufijo}_{nombre_seguro}{extension}"
+
+        client = get_client()
+
+        # Subir el archivo al bucket
+        try:
+            client.storage.from_(BUCKET_NAME).upload(
+                path=file_path,
+                file=contenido,
+                file_options={"content-type": "application/pdf"},
+            )
+        except Exception as e:
+            return _respuesta_error(f"Error al subir el archivo a Supabase Storage: {e}", 500)
+
+        # Obtener el uid y email del admin que sube (del token Firebase)
+        uid_admin = getattr(request, "uid_autenticado", None)
+        email_admin = request.headers.get("X-User-Email", "").strip() or None
+
+        # Insertar la fila en la tabla
+        try:
+            fila = {
+                "title": title,
+                "description": description,
+                "category": category,
+                "file_path": file_path,
+                "file_size": len(contenido),
+                "mime_type": "application/pdf",
+                "uploaded_by": uid_admin,
+                "uploaded_by_email": email_admin,
+            }
+            res = client.table("library_documents").insert(fila).execute()
+            if not res.data:
+                # Si falla el insert, borramos el archivo subido para no dejar huérfanos
+                try:
+                    client.storage.from_(BUCKET_NAME).remove([file_path])
+                except Exception:
+                    pass
+                return _respuesta_error("No se pudo registrar el documento.", 500)
+            return jsonify(_fila_library_a_dict(res.data[0])), 201
+        except Exception as e:
+            # Mismo cleanup si falla el insert
+            try:
+                client.storage.from_(BUCKET_NAME).remove([file_path])
+            except Exception:
+                pass
+            return _manejar_excepcion(e, "subir_library")
+
+    @app.route("/api/library/<int:doc_id>", methods=["GET"])
+    @requerir_autenticacion
+    def descargar_library(doc_id):
+        client = get_client()
+
+        # Obtener los metadatos
+        try:
+            res = (
+                client.table("library_documents")
+                .select("*")
+                .eq("id", doc_id)
+                .execute()
+            )
+        except Exception as e:
+            return _manejar_excepcion(e, "descargar_library.select")
+
+        if not res.data:
+            return _respuesta_error("Documento no encontrado.", 404)
+
+        doc = res.data[0]
+
+        # Descargar el archivo del bucket
+        try:
+            contenido = client.storage.from_(BUCKET_NAME).download(doc["file_path"])
+        except Exception as e:
+            return _respuesta_error(f"Error al descargar el archivo: {e}", 500)
+
+        # Incrementar el contador de descargas (no bloqueante)
+        try:
+            nuevo_count = (doc.get("download_count") or 0) + 1
+            client.table("library_documents").update(
+                {"download_count": nuevo_count}
+            ).eq("id", doc_id).execute()
+        except Exception:
+            pass  # Si falla, no importa, seguimos sirviendo el archivo
+
+        # Servir el archivo
+        nombre_descarga = f"{doc['title']}.pdf"
+        return send_file(
+            BytesIO(contenido),
+            mimetype="application/pdf",
+            as_attachment=False,  # para que se abra en el navegador en vez de descargarse
+            download_name=nombre_descarga,
+        )
+
+    @app.route("/api/library/<int:doc_id>", methods=["DELETE"])
+    @requerir_autenticacion
+    def borrar_library(doc_id):
+        client = get_client()
+
+        # Obtener el file_path antes de borrar la fila
+        try:
+            res = (
+                client.table("library_documents")
+                .select("file_path")
+                .eq("id", doc_id)
+                .execute()
+            )
+        except Exception as e:
+            return _manejar_excepcion(e, "borrar_library.select")
+
+        if not res.data:
+            return _respuesta_error("Documento no encontrado.", 404)
+
+        file_path = res.data[0]["file_path"]
+
+        # Borrar el archivo del bucket
+        try:
+            client.storage.from_(BUCKET_NAME).remove([file_path])
+        except Exception as e:
+            # Si el archivo no existe en el bucket, seguimos
+            # (puede haber quedado huérfano)
+            pass
+
+        # Borrar la fila de la tabla
+        try:
+            client.table("library_documents").delete().eq("id", doc_id).execute()
+        except Exception as e:
+            return _manejar_excepcion(e, "borrar_library.delete")
+
+        return jsonify({"ok": True, "id": doc_id})
