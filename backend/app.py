@@ -10,7 +10,11 @@ from endpoints import registrar_endpoints
 from auth_utils import requerir_autenticacion
 
 app = Flask(__name__)
-CORS(app)
+CORS(app, origins=[
+    "https://registroyb314.pages.dev",
+    "https://registro.clubcannabicoyuyobrother314.workers.dev",
+    "http://localhost:5000",
+])
 
 # Registrar todos los endpoints CRUD (members, deliveries, etc.)
 registrar_endpoints(app)
