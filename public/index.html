@@ -574,39 +574,59 @@
     </div>
   </div>
 
+  <!-- MODAL: REGISTRAR RETIROS DEL DÍA (multi-fila) -->
   <div id="deliveryModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4 z-50 hidden overflow-y-auto">
-    <div class="bg-white rounded-xl shadow-2xl max-w-md w-full overflow-hidden my-auto">
+    <div class="bg-white rounded-xl shadow-2xl max-w-3xl w-full overflow-hidden my-auto">
       <div class="bg-emerald-800 px-6 py-4 text-white flex justify-between items-center">
-        <h3 class="font-bold flex items-center space-x-2 text-sm sm:text-base"><i data-lucide="package-plus" class="w-5 h-5"></i><span>Registrar Retiro</span></h3>
+        <h3 class="font-bold flex items-center space-x-2 text-sm sm:text-base">
+          <i data-lucide="package-plus" class="w-5 h-5"></i>
+          <span>Registrar Retiros del Día</span>
+        </h3>
         <button onclick="closeDeliveryModal()" class="text-emerald-200 hover:text-white p-1"><i data-lucide="x" class="w-5 h-5"></i></button>
       </div>
-      <form onsubmit="saveDelivery(event)" class="p-5 sm:p-6 space-y-4">
+
+      <form onsubmit="saveDeliveryBulk(event)" class="p-5 sm:p-6 space-y-4">
+        <!-- Fecha común para todos los retiros -->
         <div>
-          <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Fecha</label>
-          <input type="date" id="inputDeliveryDate" required onchange="checkCupoLive()" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+          <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Fecha de los Retiros</label>
+          <input type="date" id="inputDeliveryDate" required onchange="revalidarTablaRetiros()" class="w-full sm:w-64 px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none">
         </div>
-        <div>
-          <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Socio / Miembro</label>
-          <select id="inputDeliveryMember" required onchange="checkCupoLive()" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm"></select>
-        </div>
-        <div id="cupoWarningBox" class="hidden text-xs rounded-lg px-3 py-2 leading-relaxed"></div>
-        <div class="grid grid-cols-2 gap-4">
-          <div>
-            <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Especie</label>
-            <select id="inputDeliverySpecies" required class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
-              <option value="Indica">Indica</option>
-              <option value="Sativa">Sativa</option>
-              <option value="Híbrida">Híbrida</option>
-            </select>
+
+        <!-- Tabla de retiros -->
+        <div class="border border-slate-200 rounded-lg overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse min-w-[600px]">
+              <thead>
+                <tr class="bg-slate-50 text-xs text-slate-500 uppercase font-semibold border-b border-slate-200">
+                  <th class="py-2.5 px-3 w-8">#</th>
+                  <th class="py-2.5 px-3">Socio / Miembro</th>
+                  <th class="py-2.5 px-3 w-32">Especie</th>
+                  <th class="py-2.5 px-3 w-24 text-right">Gramos</th>
+                  <th class="py-2.5 px-3 w-12"></th>
+                </tr>
+              </thead>
+              <tbody id="deliveryRowsTbody" class="divide-y divide-slate-100 text-sm">
+                <!-- Las filas se generan dinámicamente con JS -->
+              </tbody>
+            </table>
           </div>
-          <div>
-            <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Gramos</label>
-            <input type="number" id="inputDeliveryGrams" min="1" max="40" required placeholder="Ej. 20" oninput="checkCupoLive()" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
-          </div>
         </div>
-        <div class="pt-4 flex justify-end space-x-2">
-          <button type="button" onclick="closeDeliveryModal()" class="px-4 py-2 border border-slate-300 text-sm">Cancelar</button>
-          <button type="submit" class="px-4 py-2 bg-emerald-600 text-white rounded-lg text-sm hover:bg-emerald-700">Guardar</button>
+
+        <div class="flex items-center justify-between">
+          <button type="button" onclick="agregarFilaRetiro()" class="text-xs font-semibold text-emerald-700 hover:text-emerald-900 flex items-center space-x-1">
+            <i data-lucide="plus-circle" class="w-4 h-4"></i>
+            <span>Agregar fila</span>
+          </button>
+          <p class="text-sm text-slate-600">
+            Total válido del día: <span id="deliveryTotalDia" class="font-bold text-emerald-700">0 g</span>
+          </p>
+        </div>
+
+        <div id="deliveryBulkWarning" class="hidden text-xs rounded-lg px-3 py-2 leading-relaxed"></div>
+
+        <div class="pt-2 flex justify-end space-x-2 border-t border-slate-100">
+          <button type="button" onclick="closeDeliveryModal()" class="px-4 py-2 border border-slate-300 rounded-lg text-slate-600 text-sm">Cancelar</button>
+          <button type="submit" id="btnGuardarRetiros" class="px-4 py-2 bg-emerald-600 text-white rounded-lg text-sm hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed">Guardar Retiros</button>
         </div>
       </form>
     </div>
