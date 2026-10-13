@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Sistema de Control Interno & Cultivo - Yuyo Brother 314</title>
+  <title>Sistema de Control Interno & Cultivo - <span id="clubNombre"></span></title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <script src="https://unpkg.com/lucide@latest"></script>
@@ -25,9 +25,9 @@
     <div class="bg-white rounded-xl shadow-2xl max-w-sm w-full p-6 sm:p-8">
       <div class="flex flex-col items-center mb-6">
         <div class="bg-emerald-700 p-3 rounded-lg text-emerald-100 mb-3">
-          <i data-lucide="leaf" class="w-7 h-7"></i>
+          <i data-lucide="leaf" class="w-6 h-6"></i>
         </div>
-        <h1 class="font-bold text-lg text-slate-800">Yuyo Brother 314</h1>
+        <h1 class="font-bold text-lg text-slate-800"><span id="clubNombre"></span></h1>
         <p class="text-xs text-slate-500 mt-1 text-center">Acceso exclusivo para socios autorizados</p>
       </div>
       <form id="loginForm" class="space-y-3">
@@ -56,7 +56,7 @@
         </div>
         <div>
           <h1 class="font-bold text-base sm:text-lg leading-tight">Yuyo Brother 314</h1>
-          <p class="text-[10px] sm:text-xs text-emerald-300 font-medium mt-0.5">Control Interno de Entregas, Socios & Cultivo</p>
+          <p class="text-[10px] sm:text-xs text-emerald-300 font-medium mt-0.5"><span id="clubSubtitulo"></span></p>
         </div>
       </div>
       <div class="flex items-center space-x-1 sm:space-x-2">
@@ -672,26 +672,20 @@
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
   import { getFirestore, doc, getDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
   import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+  import CONFIG from './config.js';
 
-  const firebaseConfig = {
-    apiKey: "AIzaSyCpb7A0mmgryehb1ln19-hN4BXAxUehgLY",
-    authDomain: "yuyo-brother-314.firebaseapp.com",
-    projectId: "yuyo-brother-314",
-    storageBucket: "yuyo-brother-314.firebasestorage.app",
-    messagingSenderId: "821095677035",
-    appId: "1:821095677035:web:44201bd47f10e75024052e"
-  };
+  const firebaseConfig = CONFIG.firebase;
 
   const app = initializeApp(firebaseConfig);
   const db = getFirestore(app);
   const auth = getAuth(app);
 
-  const API_BASE = "https://yb314-genetica-api.onrender.com";
-
+  const API_BASE = CONFIG.urls.apiBase;
+  
   let currentUserRole = null;
 
-  const CUPO_ANUAL_GRAMOS = 480;
-  const RITMO_MENSUAL_REFERENCIA = 40;
+  const CUPO_ANUAL_GRAMOS = CONFIG.limites.cupoAnualGramos;
+  const RITMO_MENSUAL_REFERENCIA = CONFIG.limites.ritmoMensualReferencia;
 
   let members = [];
   let deliveries = [];
@@ -701,7 +695,7 @@
 
   let dataListenerStarted = false;
 
-  const STOCK_BAJO_UMBRAL = 200;
+    const STOCK_BAJO_UMBRAL = CONFIG.limites.stockBajoUmbral;
 
   // ---------------------------------------------------------------------
   // UTILIDADES
@@ -924,7 +918,16 @@
   // RESTO DE FUNCIONES
   // ---------------------------------------------------------------------
 
-  document.addEventListener("DOMContentLoaded", () => {
+    document.addEventListener("DOMContentLoaded", () => {
+    // Poblar nombre y subtítulo del club desde el config
+    const elNombre = document.getElementById('clubNombre');
+    if (elNombre) elNombre.textContent = CONFIG.club.nombre;
+    const elSubtitulo = document.getElementById('clubSubtitulo');
+    if (elSubtitulo) elSubtitulo.textContent = CONFIG.club.subtitulo;
+
+    // Actualizar el título de la pestaña del navegador
+    document.title = `${CONFIG.club.nombre} - Control Interno`;
+
     lucide.createIcons();
     setSyncStatus('connecting');
     initCharts();
