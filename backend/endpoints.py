@@ -553,7 +553,7 @@ def registrar_endpoints(app):
         except Exception as e:
             return _manejar_excepcion(e, "actualizar_delivery")
 
-       @app.route("/api/deliveries/<int:delivery_id>", methods=["DELETE"])
+    @app.route("/api/deliveries/<int:delivery_id>", methods=["DELETE"])
     @requerir_autenticacion
     def borrar_delivery(delivery_id):
         try:
