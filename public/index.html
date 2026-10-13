@@ -204,7 +204,7 @@
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
         <button onclick="openDeliveryModal()" class="admin-only w-full sm:w-auto bg-emerald-600 hover:bg-emerald-700 text-white font-medium text-sm px-4 py-2.5 rounded-lg shadow-sm flex items-center justify-center space-x-2 transition">
           <i data-lucide="plus-circle" class="w-4 h-4"></i>
-          <span>Registrar Nuevo Retiro Oficial</span>
+          <span>Registrar Retiros del Día</span>
         </button>
         <div class="relative w-full sm:w-72">
           <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-3"></i>
@@ -2033,56 +2033,249 @@
     box.classList.remove('hidden');
   }
 
-  function openDeliveryModal() {
-    document.getElementById('inputDeliveryDate').value = new Date().toISOString().split('T')[0];
-    document.getElementById('cupoWarningBox').classList.add('hidden');
-    document.getElementById('deliveryModal').classList.remove('hidden');
-    checkCupoLive();
+  // =====================================================================
+  // MODAL DE RETIROS MÚLTIPLES (Tarea A.2)
+  // =====================================================================
+
+  // Contador para generar IDs únicos de fila
+  let filaRetiroCounter = 0;
+
+  function _crearOpcionesSocios(selectedId) {
+    let html = '<option value="">-- Elegir socio --</option>';
+    members
+      .filter(m => m.status === 'Miembro Activo')
+      .forEach(m => {
+        const sel = (selectedId && String(m.id) === String(selectedId)) ? 'selected' : '';
+        const rol = m.role ? ` (${escapeHtml(m.role)})` : '';
+        html += `<option value="${escapeHtml(m.id)}" ${sel}>${escapeHtml(m.name)}${rol}</option>`;
+      });
+    return html;
   }
-  function closeDeliveryModal() { document.getElementById('deliveryModal').classList.add('hidden'); }
 
-  // [FASE 5.3] saveDelivery: convierte memberName → memberId y hace POST.
-  async function saveDelivery(e) {
-    e.preventDefault();
-    const memberName = document.getElementById('inputDeliveryMember').value;
-    const grams = Number(document.getElementById('inputDeliveryGrams').value);
-    const fecha = document.getElementById('inputDeliveryDate').value;
+  function _crearOpcionesEspecies(selected) {
+    return CONFIG.especies.map(e =>
+      `<option value="${escapeHtml(e)}" ${e === selected ? 'selected' : ''}>${escapeHtml(e)}</option>`
+    ).join('');
+  }
 
-    // Buscar el socio por nombre (case-insensitive) para obtener su UUID
-    const socio = members.find(m => (m.name || '').toLowerCase() === memberName.toLowerCase());
-    if (!socio) {
-      alert('No se encontró el socio seleccionado. Probá recargar la página.');
+  function agregarFilaRetiro() {
+    const tbody = document.getElementById('deliveryRowsTbody');
+    const filasActuales = tbody.querySelectorAll('tr').length;
+    if (filasActuales >= 50) {
+      alert('Máximo 50 filas por carga.');
       return;
     }
 
-    const anio = anioDeFecha(fecha);
-    const yaAcumulado = gramosAcumuladosAnio(memberName, anio);
+    const rowId = `fila-retiro-${filaRetiroCounter++}`;
+    const tr = document.createElement('tr');
+    tr.id = rowId;
+    tr.className = 'fila-retiro hover:bg-slate-50/60 transition';
+    tr.innerHTML = `
+      <td class="py-2 px-3 text-xs text-slate-400 numero-fila"></td>
+      <td class="py-2 px-3">
+        <select class="fila-socio w-full px-2 py-1.5 border border-slate-300 rounded text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none">
+          ${_crearOpcionesSocios()}
+        </select>
+      </td>
+      <td class="py-2 px-3">
+        <select class="fila-especie w-full px-2 py-1.5 border border-slate-300 rounded text-sm">
+          ${_crearOpcionesEspecies('Indica')}
+        </select>
+      </td>
+      <td class="py-2 px-3">
+        <input type="number" class="fila-gramos w-full px-2 py-1.5 border border-slate-300 rounded text-sm text-right focus:ring-2 focus:ring-emerald-500 focus:outline-none" min="1" max="${CONFIG.limites.gramosMaxPorRetiro}" step="0.1" placeholder="20">
+      </td>
+      <td class="py-2 px-3 text-right">
+        <button type="button" onclick="document.getElementById('${rowId}').remove(); revalidarTablaRetiros();" class="text-red-400 hover:text-red-600 p-1" title="Quitar fila"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </td>
+    `;
+    tbody.appendChild(tr);
+    lucide.createIcons();
+    revalidarTablaRetiros();
+  }
 
-    if (yaAcumulado + grams > CUPO_ANUAL_GRAMOS) {
-      if (!confirm(`Este retiro supera el cupo legal anual del IRCCA para ${memberName} (480g/año). ¿Registrarlo de todas formas?`)) return;
+  // Valida todas las filas y pinta los estados
+  function revalidarTablaRetiros() {
+    const fecha = document.getElementById('inputDeliveryDate').value;
+    const filas = document.querySelectorAll('#deliveryRowsTbody .fila-retiro');
+    const anio = anioDeFecha(fecha);
+    let totalValido = 0;
+    let hayErrores = false;
+
+    // Detectar duplicados de socio en las filas
+    const sociosEnFilas = {};
+    filas.forEach(tr => {
+      const mid = tr.querySelector('.fila-socio').value;
+      if (mid) {
+        sociosEnFilas[mid] = (sociosEnFilas[mid] || 0) + 1;
+      }
+    });
+
+    filas.forEach((tr, idx) => {
+      tr.querySelector('.numero-fila').textContent = (idx + 1);
+
+      const selectSocio = tr.querySelector('.fila-socio');
+      const inputGramos = tr.querySelector('.fila-gramos');
+      const socioId = selectSocio.value;
+      const gramos = parseFloat(inputGramos.value) || 0;
+
+      // Resetear estilos
+      inputGramos.classList.remove('border-red-400', 'bg-red-50', 'border-amber-400', 'bg-amber-50');
+      tr.classList.remove('bg-red-50/60', 'bg-amber-50/60', 'bg-emerald-50/40');
+
+      // Fila completamente vacía: no cuenta
+      if (!socioId && !gramos) return;
+
+      // Validación 1: falta socio o gramos
+      if (!socioId || gramos <= 0) {
+        tr.classList.add('bg-red-50/60');
+        hayErrores = true;
+        return;
+      }
+
+      // Validación 2: gramos > máximo permitido
+      if (gramos > CONFIG.limites.gramosMaxPorRetiro) {
+        inputGramos.classList.add('border-red-400', 'bg-red-50');
+        tr.classList.add('bg-red-50/60');
+        hayErrores = true;
+        return;
+      }
+
+      // Validación 3: cupo anual
+      const socio = members.find(m => String(m.id) === String(socioId));
+      if (socio) {
+        const acumulado = gramosAcumuladosAnio(socio.name, anio);
+        if (acumulado + gramos > CUPO_ANUAL_GRAMOS) {
+          inputGramos.classList.add('border-red-400', 'bg-red-50');
+          tr.classList.add('bg-red-50/60');
+          hayErrores = true;
+          return;
+        }
+      }
+
+      // Advertencia 1: socio duplicado en las filas de este batch
+      if (sociosEnFilas[socioId] > 1) {
+        tr.classList.add('bg-amber-50/60');
+        // No es error, se puede guardar
+      }
+      // Advertencia 2: ya tiene retiro ese mismo día
+      else {
+        const socio = members.find(m => String(m.id) === String(socioId));
+        if (socio) {
+          const retirosMismoDia = deliveries.filter(d =>
+            (d.memberName || '').toLowerCase() === socio.name.toLowerCase() &&
+            d.date === fecha
+          );
+          if (retirosMismoDia.length > 0) {
+            tr.classList.add('bg-amber-50/60');
+          } else {
+            tr.classList.add('bg-emerald-50/40');
+          }
+        }
+      }
+
+      totalValido += gramos;
+    });
+
+    document.getElementById('deliveryTotalDia').textContent = `${totalValido.toFixed(1)} g`;
+
+    const btn = document.getElementById('btnGuardarRetiros');
+    btn.disabled = hayErrores || totalValido === 0;
+  }
+
+  function openDeliveryModal() {
+    // Limpiar tabla y agregar una fila inicial
+    document.getElementById('deliveryRowsTbody').innerHTML = '';
+    filaRetiroCounter = 0;
+    document.getElementById('inputDeliveryDate').value = new Date().toISOString().split('T')[0];
+    document.getElementById('deliveryBulkWarning').classList.add('hidden');
+    document.getElementById('deliveryBulkWarning').innerHTML = '';
+    document.getElementById('deliveryModal').classList.remove('hidden');
+    agregarFilaRetiro();
+  }
+
+  function closeDeliveryModal() {
+    document.getElementById('deliveryModal').classList.add('hidden');
+  }
+
+  // Guarda todos los retiros del batch
+  async function saveDeliveryBulk(e) {
+    e.preventDefault();
+    const fecha = document.getElementById('inputDeliveryDate').value;
+    const filas = document.querySelectorAll('#deliveryRowsTbody .fila-retiro');
+
+    // Recolectar los datos de las filas
+    const deliveries = [];
+    let filasVacias = 0;
+    filas.forEach(tr => {
+      const socioId = tr.querySelector('.fila-socio').value;
+      const species = tr.querySelector('.fila-especie').value;
+      const grams = parseFloat(tr.querySelector('.fila-gramos').value) || 0;
+      if (!socioId && !grams) { filasVacias++; return; }
+      deliveries.push({ memberId: socioId, species, grams });
+    });
+
+    if (deliveries.length === 0) {
+      alert('No hay retiros para guardar.');
+      return;
     }
 
+    const btn = document.getElementById('btnGuardarRetiros');
+    const textoOriginal = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = 'Guardando...';
+
     try {
-      const guardado = await apiFetch('/api/deliveries', {
+      const respuesta = await apiFetch('/api/deliveries/bulk', {
         method: 'POST',
-        body: JSON.stringify({
-          memberId: socio.id,
-          date: fecha,
-          species: document.getElementById('inputDeliverySpecies').value,
-          grams: grams,
-        }),
+        body: JSON.stringify({ date: fecha, deliveries }),
       });
 
-      deliveries.push(guardado);
+      // Agregar los guardados al array en memoria
+      if (respuesta.deliveries && respuesta.deliveries.length > 0) {
+        respuesta.deliveries.forEach(d => deliveries_globalPush(d));
+      }
+
+      // Si hay fallidos, mostrarlos y NO cerrar el modal
+      if (respuesta.fallidos && respuesta.fallidos.length > 0) {
+        const warning = document.getElementById('deliveryBulkWarning');
+        warning.className = 'text-xs rounded-lg px-3 py-2 leading-relaxed bg-red-50 border border-red-200 text-red-800';
+        const listaHtml = respuesta.fallidos.map(f => {
+          const fila = f.index + 1;
+          return `<li>Fila ${fila}: ${escapeHtml(f.error)}</li>`;
+        }).join('');
+        warning.innerHTML = `<strong>${respuesta.fallidos.length} retiro(s) no se guardaron:</strong><ul class="list-disc pl-4 mt-1 space-y-0.5">${listaHtml}</ul>`;
+        warning.classList.remove('hidden');
+
+        // Refrescar la tabla con lo que sí se guardó (re-renderiza el array global)
+        renderDeliveries();
+        renderMembers();
+        renderHomeDashboard();
+        updateKPIs();
+
+        btn.disabled = false;
+        btn.textContent = textoOriginal;
+        return;
+      }
+
+      // Todo OK: cerrar y refrescar
       renderDeliveries();
       renderMembers();
       renderHomeDashboard();
       updateKPIs();
       closeDeliveryModal();
+
     } catch (err) {
-      console.error('Error al guardar retiro:', err);
-      alert('No se pudo guardar el retiro: ' + err.message);
+      console.error('Error al guardar retiros:', err);
+      alert('No se pudieron guardar los retiros: ' + err.message);
+      btn.disabled = false;
+      btn.textContent = textoOriginal;
     }
+  }
+
+  // Helper: agregar un retiro al array global sin re-renderizar todo
+  function deliveries_globalPush(d) {
+    deliveries.push(d);
   }
 
   // [FASE 5.3] deleteDelivery hace DELETE contra Supabase
