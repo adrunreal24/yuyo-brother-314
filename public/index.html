@@ -605,6 +605,49 @@
     </div>
   </div>
 
+    <!-- MODAL: SUBIR DOCUMENTO A LA BIBLIOTECA -->
+  <div id="libraryUploadModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4 z-50 hidden overflow-y-auto">
+    <div class="bg-white rounded-xl shadow-2xl max-w-lg w-full overflow-hidden border-2 border-indigo-600 my-auto">
+      <div class="bg-indigo-800 px-6 py-4 text-white flex justify-between items-center">
+        <h3 class="font-bold flex items-center space-x-2 text-sm sm:text-base">
+          <i data-lucide="upload" class="w-5 h-5"></i>
+          <span>Subir Documento PDF</span>
+        </h3>
+        <button onclick="closeLibraryUploadModal()" class="text-indigo-200 hover:text-white p-1"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <form onsubmit="saveLibraryDocument(event)" class="p-5 sm:p-6 space-y-4">
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Título *</label>
+          <input type="text" id="inputLibTitle" required maxlength="200" placeholder="Ej. Reglamento Interno 2026" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Categoría *</label>
+          <select id="inputLibCategory" required class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+            <option value="Reglamento Interno">Reglamento Interno</option>
+            <option value="Guía de Cultivo">Guía de Cultivo</option>
+            <option value="Ficha de Genética">Ficha de Genética</option>
+            <option value="Acta de Asamblea">Acta de Asamblea</option>
+            <option value="Otro">Otro</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Descripción</label>
+          <textarea id="inputLibDescription" rows="3" maxlength="1000" placeholder="Breve descripción del documento (opcional)" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none"></textarea>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Archivo PDF *</label>
+          <input type="file" id="inputLibFile" accept="application/pdf" required class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm file:mr-3 file:py-1 file:px-3 file:rounded file:border-0 file:bg-indigo-50 file:text-indigo-700 file:font-semibold hover:file:bg-indigo-100">
+          <p class="text-[11px] text-slate-500 mt-1">Solo PDF. Máximo 20 MB.</p>
+        </div>
+        <div id="libraryUploadWarning" class="hidden text-xs rounded-lg px-3 py-2 leading-relaxed"></div>
+        <div class="pt-2 flex justify-end space-x-2 border-t border-slate-100">
+          <button type="button" onclick="closeLibraryUploadModal()" class="px-4 py-2 border border-slate-300 rounded-lg text-slate-600 text-sm">Cancelar</button>
+          <button type="submit" id="btnSubirDocumento" class="px-4 py-2 bg-indigo-700 text-white rounded-lg text-sm hover:bg-indigo-800">Subir Documento</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- MODAL: REGISTRAR RETIROS DEL DÍA (multi-fila) -->
   <div id="deliveryModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4 z-50 hidden overflow-y-auto">
     <div class="bg-white rounded-xl shadow-2xl max-w-3xl w-full overflow-hidden my-auto">
@@ -1691,6 +1734,280 @@
     lucide.createIcons();
   }
 
+  // =====================================================================
+  // BIBLIOTECA DE DOCUMENTOS PDF
+  // =====================================================================
+
+  const CATEGORIAS_BIBLIOTECA = [
+    "Reglamento Interno",
+    "Guía de Cultivo",
+    "Ficha de Genética",
+    "Acta de Asamblea",
+    "Otro",
+  ];
+
+  function _formatearTamano(bytes) {
+    if (!bytes || bytes <= 0) return "0 B";
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  }
+
+  function _badgeCategoria(categoria) {
+    const colores = {
+      "Reglamento Interno": "bg-blue-100 text-blue-800",
+      "Guía de Cultivo": "bg-green-100 text-green-800",
+      "Ficha de Genética": "bg-purple-100 text-purple-800",
+      "Acta de Asamblea": "bg-amber-100 text-amber-800",
+      "Otro": "bg-slate-100 text-slate-600",
+    };
+    const clases = colores[categoria] || "bg-slate-100 text-slate-600";
+    return `<span class="${clases} text-[10px] font-bold px-2 py-0.5 rounded">${escapeHtml(categoria)}</span>`;
+  }
+
+  function _formatearFecha(iso) {
+    if (!iso) return "-";
+    try {
+      const d = new Date(iso);
+      const dia = String(d.getDate()).padStart(2, "0");
+      const mes = String(d.getMonth() + 1).padStart(2, "0");
+      const anio = d.getFullYear();
+      return `${dia}/${mes}/${anio}`;
+    } catch { return "-"; }
+  }
+
+  function renderLibrary() {
+    const container = document.getElementById("libraryGrid");
+    if (!container) return;
+
+    const searchInput = document.getElementById("searchLibrary");
+    const categorySelect = document.getElementById("filterLibraryCategory");
+    const searchTerm = searchInput ? searchInput.value.toLowerCase().trim() : "";
+    const categoryFilter = categorySelect ? categorySelect.value : "";
+
+    let filtrados = libraryDocuments;
+
+    if (categoryFilter) {
+      filtrados = filtrados.filter(d => d.category === categoryFilter);
+    }
+
+    if (searchTerm) {
+      filtrados = filtrados.filter(d =>
+        (d.title || "").toLowerCase().includes(searchTerm) ||
+        (d.description || "").toLowerCase().includes(searchTerm)
+      );
+    }
+
+    container.innerHTML = "";
+
+    if (filtrados.length === 0) {
+      const mensaje = libraryDocuments.length === 0
+        ? "No hay documentos en la biblioteca todavía. Subí el primero con el botón de arriba."
+        : "No hay documentos que coincidan con la búsqueda.";
+      container.innerHTML = `<div class="col-span-full bg-white border border-slate-200 rounded-xl p-8 text-center text-slate-400 text-sm">${mensaje}</div>`;
+      return;
+    }
+
+    filtrados.forEach(doc => {
+      const card = document.createElement("div");
+      card.className = "bg-white rounded-xl border border-slate-200 shadow-sm flex flex-col justify-between hover:shadow-md transition";
+      card.innerHTML = `
+        <div class="p-4 space-y-2">
+          <div class="flex justify-between items-start gap-2">
+            <div class="flex items-start gap-2 min-w-0">
+              <i data-lucide="file-text" class="w-5 h-5 text-indigo-600 shrink-0 mt-0.5"></i>
+              <h4 class="font-bold text-slate-800 text-sm line-clamp-2 leading-tight">${escapeHtml(doc.title)}</h4>
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            ${_badgeCategoria(doc.category)}
+            <span class="text-[10px] text-slate-400">${_formatearFecha(doc.uploadedAt)}</span>
+          </div>
+          ${doc.description
+            ? `<p class="text-xs text-slate-600 line-clamp-3 leading-relaxed">${escapeHtml(doc.description)}</p>`
+            : `<p class="text-xs text-slate-300 italic">Sin descripción</p>`}
+        </div>
+        <div class="px-4 pb-4 pt-2 border-t border-slate-100 flex items-center justify-between">
+          <div class="text-[10px] text-slate-400 space-y-0.5">
+            <div>${_formatearTamano(doc.fileSize)} · ${doc.downloadCount || 0} descarga${doc.downloadCount === 1 ? "" : "s"}</div>
+            ${doc.uploadedByEmail ? `<div class="truncate max-w-[150px]">${escapeHtml(doc.uploadedByEmail)}</div>` : ""}
+          </div>
+          <div class="flex space-x-1">
+            <button onclick="downloadLibraryDocument(${doc.id})" class="bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold px-3 py-1.5 rounded-lg flex items-center space-x-1" title="Abrir PDF">
+              <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
+              <span>Abrir</span>
+            </button>
+            <button onclick="deleteLibraryDocument(${doc.id})" class="admin-only text-red-400 hover:text-red-600 p-1.5" title="Eliminar">
+              <i data-lucide="trash-2" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </div>
+      `;
+      container.appendChild(card);
+    });
+    lucide.createIcons();
+  }
+
+  function openLibraryUploadModal() {
+    document.getElementById("inputLibTitle").value = "";
+    document.getElementById("inputLibCategory").value = "Reglamento Interno";
+    document.getElementById("inputLibDescription").value = "";
+    document.getElementById("inputLibFile").value = "";
+    const warning = document.getElementById("libraryUploadWarning");
+    warning.classList.add("hidden");
+    warning.innerHTML = "";
+    document.getElementById("libraryUploadModal").classList.remove("hidden");
+  }
+
+  function closeLibraryUploadModal() {
+    document.getElementById("libraryUploadModal").classList.add("hidden");
+  }
+
+  async function saveLibraryDocument(e) {
+    e.preventDefault();
+
+    const titleInput = document.getElementById("inputLibTitle");
+    const categoryInput = document.getElementById("inputLibCategory");
+    const descriptionInput = document.getElementById("inputLibDescription");
+    const fileInput = document.getElementById("inputLibFile");
+    const warning = document.getElementById("libraryUploadWarning");
+    const btn = document.getElementById("btnSubirDocumento");
+
+    warning.classList.add("hidden");
+    warning.innerHTML = "";
+
+    const title = titleInput.value.trim();
+    const category = categoryInput.value;
+    const description = descriptionInput.value.trim();
+    const file = fileInput.files && fileInput.files[0];
+
+    if (!title) {
+      warning.className = "block text-xs rounded-lg px-3 py-2 bg-red-50 border border-red-200 text-red-800";
+      warning.textContent = "El título es obligatorio.";
+      warning.classList.remove("hidden");
+      return;
+    }
+    if (!file) {
+      warning.className = "block text-xs rounded-lg px-3 py-2 bg-red-50 border border-red-200 text-red-800";
+      warning.textContent = "Elegí un archivo PDF.";
+      warning.classList.remove("hidden");
+      return;
+    }
+    if (file.type !== "application/pdf") {
+      warning.className = "block text-xs rounded-lg px-3 py-2 bg-red-50 border border-red-200 text-red-800";
+      warning.textContent = "El archivo debe ser PDF.";
+      warning.classList.remove("hidden");
+      return;
+    }
+    if (file.size > 20 * 1024 * 1024) {
+      warning.className = "block text-xs rounded-lg px-3 py-2 bg-red-50 border border-red-200 text-red-800";
+      warning.textContent = "El archivo supera el límite de 20 MB.";
+      warning.classList.remove("hidden");
+      return;
+    }
+
+    const formData = new FormData();
+    formData.append("file", file);
+    formData.append("title", title);
+    formData.append("category", category);
+    if (description) formData.append("description", description);
+
+    let token = null;
+    let email = null;
+    if (auth.currentUser) {
+      try {
+        token = await auth.currentUser.getIdToken();
+        email = auth.currentUser.email;
+      } catch (err) {
+        console.warn("No se pudo obtener el token:", err);
+      }
+    }
+
+    const headers = {};
+    if (token) headers["Authorization"] = `Bearer ${token}`;
+    if (email) headers["X-User-Email"] = email;
+
+    btn.disabled = true;
+    btn.textContent = "Subiendo...";
+
+    try {
+      const res = await fetch(`${API_BASE}/api/library`, {
+        method: "POST",
+        headers,
+        body: formData,
+      });
+
+      const data = await res.json().catch(() => ({}));
+
+      if (!res.ok) {
+        throw new Error(data.error || `Error ${res.status}`);
+      }
+
+      libraryDocuments.unshift(data);
+      renderLibrary();
+      closeLibraryUploadModal();
+
+    } catch (err) {
+      console.error("Error al subir documento:", err);
+      warning.className = "block text-xs rounded-lg px-3 py-2 bg-red-50 border border-red-200 text-red-800";
+      warning.textContent = "No se pudo subir el documento: " + err.message;
+      warning.classList.remove("hidden");
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Subir Documento";
+    }
+  }
+
+  async function downloadLibraryDocument(id) {
+    if (!auth.currentUser) {
+      alert("Tenés que estar logueado para abrir el documento.");
+      return;
+    }
+
+    try {
+      const token = await auth.currentUser.getIdToken();
+      const url = `${API_BASE}/api/library/${id}`;
+
+      const res = await fetch(url, {
+        headers: { "Authorization": `Bearer ${token}` },
+      });
+
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || `Error ${res.status}`);
+      }
+
+      const blob = await res.blob();
+      const blobUrl = URL.createObjectURL(blob);
+      window.open(blobUrl, "_blank");
+
+      const doc = libraryDocuments.find(d => String(d.id) === String(id));
+      if (doc) {
+        doc.downloadCount = (doc.downloadCount || 0) + 1;
+        renderLibrary();
+      }
+
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
+
+    } catch (err) {
+      console.error("Error al abrir documento:", err);
+      alert("No se pudo abrir el documento: " + err.message);
+    }
+  }
+
+  async function deleteLibraryDocument(id) {
+    if (!confirm("¿Eliminar este documento? Se borra el archivo y el registro.")) return;
+
+    try {
+      await apiFetch(`/api/library/${id}`, { method: "DELETE" });
+      libraryDocuments = libraryDocuments.filter(d => String(d.id) !== String(id));
+      renderLibrary();
+    } catch (err) {
+      console.error("Error al eliminar documento:", err);
+      alert("No se pudo eliminar el documento: " + err.message);
+    }
+  }
+
   let pendingGeneticsId = null;
   let geneticaOriginalEnEdicion = null; // para PATCH parcial
 
@@ -2588,6 +2905,14 @@
   window.renderHarvests = renderHarvests;
   window.calcularDuracionStock = calcularDuracionStock;
   window.calcularPlanRacionamiento = calcularPlanRacionamiento;
+
+  // Biblioteca
+  window.renderLibrary = renderLibrary;
+  window.openLibraryUploadModal = openLibraryUploadModal;
+  window.closeLibraryUploadModal = closeLibraryUploadModal;
+  window.saveLibraryDocument = saveLibraryDocument;
+  window.downloadLibraryDocument = downloadLibraryDocument;
+  window.deleteLibraryDocument = deleteLibraryDocument;
   </script>
   </div><!-- /appRoot -->
 </body>
