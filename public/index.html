@@ -96,9 +96,13 @@
           <i data-lucide="users" class="w-4 h-4"></i>
           <span>Socios</span>
         </button>
-        <button onclick="switchTab('statsTab')" id="btn-statsTab" class="py-3 sm:py-4 text-xs sm:text-sm font-medium text-slate-500 hover:text-emerald-700 flex items-center space-x-1.5 sm:space-x-2 transition whitespace-nowrap">
+                <button onclick="switchTab('statsTab')" id="btn-statsTab" class="py-3 sm:py-4 text-xs sm:text-sm font-medium text-slate-500 hover:text-emerald-700 flex items-center space-x-1.5 sm:space-x-2 transition whitespace-nowrap">
           <i data-lucide="bar-chart-3" class="w-4 h-4"></i>
           <span>Estadísticas</span>
+        </button>
+        <button onclick="switchTab('libraryTab')" id="btn-libraryTab" class="py-3 sm:py-4 text-xs sm:text-sm font-medium text-slate-500 hover:text-emerald-700 flex items-center space-x-1.5 sm:space-x-2 transition whitespace-nowrap">
+          <i data-lucide="book-open" class="w-4 h-4"></i>
+          <span>Biblioteca</span>
         </button>
       </div>
       <div class="flex shrink-0 pl-4 border-l border-slate-100 ml-2">
@@ -269,8 +273,35 @@
         </div>
       </div>
     </section>
+    
+    <!-- TAB: BIBLIOTECA -->
+    <section id="libraryTab" class="tab-content hidden space-y-6">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+        <button onclick="openLibraryUploadModal()" class="admin-only w-full sm:w-auto bg-indigo-600 hover:bg-indigo-700 text-white font-medium text-sm px-4 py-2.5 rounded-lg shadow-sm flex items-center justify-center space-x-2 transition">
+          <i data-lucide="upload" class="w-4 h-4"></i>
+          <span>Subir Documento PDF</span>
+        </button>
+        <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto">
+          <div class="relative w-full sm:w-72">
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-3"></i>
+            <input type="text" id="searchLibrary" onkeyup="renderLibrary()" placeholder="Buscar por título o descripción..." class="w-full pl-9 pr-4 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+          </div>
+          <select id="filterLibraryCategory" onchange="renderLibrary()" class="px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            <option value="">Todas las categorías</option>
+            <option value="Reglamento Interno">Reglamento Interno</option>
+            <option value="Guía de Cultivo">Guía de Cultivo</option>
+            <option value="Ficha de Genética">Ficha de Genética</option>
+            <option value="Acta de Asamblea">Acta de Asamblea</option>
+            <option value="Otro">Otro</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="libraryGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+    </section>
 
     <section id="growTab" class="tab-content hidden space-y-6">
+        <section id="growTab" class="tab-content hidden space-y-6">
       <div class="grid grid-cols-1 sm:grid-cols-4 gap-4">
         <div class="bg-green-50 p-4 sm:p-5 rounded-xl border border-green-200 shadow-sm flex items-center justify-between">
           <div>
