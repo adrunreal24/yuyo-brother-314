@@ -744,6 +744,7 @@
   let plantLots = [];
   let geneticsBook = [];
   let harvests = [];
+  let libraryDocuments = [];
 
   let dataListenerStarted = false;
 
@@ -922,12 +923,13 @@
   async function cargarDatosDesdeSupabase() {
     setSyncStatus('connecting');
     try {
-           const [rMembers, rDeliveries, rPlantLots, rHarvests, rGenetics] = await Promise.all([
+                 const [rMembers, rDeliveries, rPlantLots, rHarvests, rGenetics, rLibrary] = await Promise.all([
         apiFetch('/api/members'),
         apiFetch('/api/deliveries'),
         apiFetch('/api/plant_lots'),
         apiFetch('/api/harvests'),
         apiFetch('/api/genetics'),
+        apiFetch('/api/library'),
       ]);
 
       members     = Array.isArray(rMembers)    ? rMembers    : [];
@@ -935,6 +937,7 @@
       plantLots   = Array.isArray(rPlantLots)  ? rPlantLots  : [];
       harvests    = Array.isArray(rHarvests)   ? rHarvests   : [];
       geneticsBook= Array.isArray(rGenetics)   ? rGenetics   : [];
+      libraryDocuments = Array.isArray(rLibrary) ? rLibrary : [];
 
       setSyncStatus('ok');
 
@@ -948,6 +951,7 @@
       renderGrowLots();
       renderHarvests();
       renderGeneticsLibrary();
+      renderLibrary();
       populateMemberSelect();
       applyRoleToUI();
       renderHomeDashboard();
