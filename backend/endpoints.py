@@ -1099,3 +1099,57 @@ def registrar_endpoints(app):
             return _manejar_excepcion(e, "borrar_library.delete")
 
         return jsonify({"ok": True, "id": doc_id})
+
+    @app.route("/api/library/<int:doc_id>", methods=["PATCH"])
+    @requerir_autenticacion
+    def actualizar_library(doc_id):
+        datos = request.json or {}
+        if not datos:
+            return _respuesta_error("No se enviaron campos para actualizar.", 400)
+
+        # Construir el update solo con los campos válidos
+        campos_actualizar = {}
+
+        if "title" in datos:
+            title = (datos["title"] or "").strip()
+            if not title:
+                return _respuesta_error("El título no puede quedar vacío.", 400)
+            campos_actualizar["title"] = title
+
+        if "description" in datos:
+            desc = datos["description"]
+            campos_actualizar["description"] = (desc or "").strip() or None
+
+        if "category" in datos:
+            category = (datos["category"] or "").strip()
+            if not category:
+                return _respuesta_error("La categoría no puede quedar vacía.", 400)
+            if category not in CATEGORIAS_VALIDAS:
+                return _respuesta_error(
+                    f"Categoría inválida. Debe ser una de: {', '.join(sorted(CATEGORIAS_VALIDAS))}.",
+                    400,
+                )
+            campos_actualizar["category"] = category
+
+        if not campos_actualizar:
+            return _respuesta_error("No se enviaron campos válidos para actualizar.", 400)
+
+        client = get_client()
+
+        try:
+            res = (
+                client.table("library_documents")
+                .update(campos_actualizar)
+                .eq("id", doc_id)
+                .execute()
+            )
+        except Exception as e:
+            return _manejar_excepcion(e, "actualizar_library.update")
+
+        if not res.data:
+            return _respuesta_error("Documento no encontrado.", 404)
+
+        return jsonify(_fila_library_a_dict(res.data[0]))
+
+
+
