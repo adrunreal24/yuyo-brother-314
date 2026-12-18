@@ -4,23 +4,30 @@ Endpoints CRUD para las tablas de Supabase.
 Este módulo expone una función `registrar_endpoints(app)` que recibe la
 app de Flask y le agrega las rutas. Se llama desde app.py al arrancar.
 
-Diseño:
-  - Cada tabla tiene sus endpoints GET (listar) / POST (crear) /
-    PATCH (actualizar) / DELETE (borrar).
-  - Los errores de Supabase se traducen a respuestas HTTP claras:
-      400 → datos inválidos enviados por el cliente
-      404 → recurso no encontrado
-      500 → error interno (Supabase caído, credenciales mal, etc.)
-  - Todos los endpoints usan service_role key, así que RLS no bloquea.
-  - Los endpoints CRUD requieren autenticación de Firebase Auth
-    (header Authorization: Bearer <idToken>).
+Modelo de autorización:
+  - GET (listados / descargas): @requerir_autenticacion (cualquier usuario
+    con token válido). Se devuelve la información completa, incluida cédula,
+    porque los socios la necesitan para verificación mutua del club.
+  - POST / PATCH / DELETE / bulk / scraping / subida de PDFs:
+    @requerir_rol("admin"). Requiere token válido + email verificado + rol
+    'admin' resuelto desde Firestore.
+  - POST /api/importar-respaldo: usa IMPORT_TOKEN (no Firebase Auth).
+    Se compara con hmac.compare_digest y exige {"confirm": true}.
 
-Nota sobre supabase-py:
-  En la librería de Python NO se puede encadenar .select() después de
-  .insert() ni .update(). Por eso hacemos INSERT/UPDATE y luego SELECT.
+Traducción de errores de Supabase:
+  400 → datos inválidos
+  404 → recurso no encontrado
+  409 → duplicado
+  500 → error interno
+
+Nota sobre supabase-py: no se puede encadenar .select() tras .insert()
+ni .update(). Por eso se hace INSERT/UPDATE y luego SELECT.
 """
 
+import hmac
+import json as _json
 import os
+import sys as _sys
 import uuid
 import unicodedata
 from datetime import datetime
@@ -30,7 +37,7 @@ from werkzeug.utils import secure_filename
 from io import BytesIO
 
 from supabase_client import get_client
-from auth_utils import requerir_autenticacion
+from auth_utils import requerir_autenticacion, requerir_rol
 
 
 # ---------------------------------------------------------------------
@@ -49,7 +56,9 @@ def _manejar_excepcion(e, contexto=""):
     if "duplicate" in texto.lower() or "23505" in texto:
         return _respuesta_error(prefijo + "Ya existe un registro con esos datos.", 409)
     if "violates foreign key" in texto.lower() or "23503" in texto:
-        return _respuesta_error(prefijo + "Referencia inválida (el recurso relacionado no existe).", 400)
+        return _respuesta_error(
+            prefijo + "Referencia inválida (el recurso relacionado no existe).", 400
+        )
     return _respuesta_error(prefijo + f"Error interno: {texto}", 500)
 
 
@@ -224,6 +233,8 @@ def _dict_a_fila_genetics(datos):
 # =====================================================================
 
 def _validar_token_import():
+    """Compara el token recibido con IMPORT_TOKEN usando hmac.compare_digest
+    (tiempo constante). Si IMPORT_TOKEN no está configurado, rechaza."""
     token_esperado = os.environ.get("IMPORT_TOKEN", "").strip()
     if not token_esperado:
         return False
@@ -231,7 +242,7 @@ def _validar_token_import():
     if not header.startswith("Bearer "):
         return False
     token_recibido = header[len("Bearer "):].strip()
-    return token_recibido == token_esperado
+    return hmac.compare_digest(token_recibido, token_esperado)
 
 
 def _importar_socios(client, members):
@@ -389,6 +400,16 @@ def registrar_endpoints(app):
             return _respuesta_error("Token inválido o ausente.", 401)
 
         data = request.json or {}
+
+        # Confirmación explícita obligatoria: la operación vacía todas
+        # las tablas antes de importar. Sin confirm=true, se rechaza.
+        if data.get("confirm") is not True:
+            return _respuesta_error(
+                "Falta el campo 'confirm'. Enviá {\"confirm\": true} para "
+                "confirmar que se van a vaciar las tablas antes de importar.",
+                400,
+            )
+
         members_in = data.get("members") or []
         deliveries_in = data.get("deliveries") or []
         plant_lots_in = data.get("plantLots") or []
@@ -404,12 +425,16 @@ def registrar_endpoints(app):
 
         client = get_client()
 
+        # Vaciado explícito en orden inverso de dependencias.
+        # deliveries y harvests primero, luego plant_lots, genetics y members.
         try:
             client.table("deliveries").delete().neq("id", 0).execute()
             client.table("harvests").delete().neq("id", 0).execute()
             client.table("plant_lots").delete().neq("id", 0).execute()
             client.table("genetics").delete().neq("id", 0).execute()
-            client.table("members").delete().neq("id", "00000000-0000-0000-0000-000000000000").execute()
+            client.table("members").delete().neq(
+                "id", "00000000-0000-0000-0000-000000000000"
+            ).execute()
         except Exception as e2:
             return _respuesta_error(f"No se pudieron vaciar las tablas: {e2}", 500)
 
@@ -421,6 +446,33 @@ def registrar_endpoints(app):
             n_genetics = _importar_genetics(client, genetics_in)
         except Exception as e:
             return _respuesta_error(f"Error durante la importación: {e}", 500)
+
+        # Log estructurado a stderr (sin PII ni tokens).
+        log_payload = {
+            "event": "importar_respaldo",
+            "timestamp": datetime.utcnow().isoformat() + "Z",
+            "recibidos": {
+                "members": len(members_in),
+                "deliveries": len(deliveries_in),
+                "plant_lots": len(plant_lots_in),
+                "harvests": len(harvests_in),
+                "genetics": len(genetics_in),
+            },
+            "importados": {
+                "members": len(socios_insertados),
+                "deliveries": n_deliveries,
+                "plant_lots": n_lots,
+                "harvests": n_harvests,
+                "genetics": n_genetics,
+            },
+            "socios_con_nombre_duplicado_count": len(duplicados),
+            "retiros_sin_socio_asociado_count": len(huerfanos),
+        }
+        try:
+            _sys.stderr.write(_json.dumps(log_payload) + "\n")
+            _sys.stderr.flush()
+        except Exception:
+            pass
 
         return jsonify({
             "ok": True,
@@ -456,7 +508,7 @@ def registrar_endpoints(app):
             return _manejar_excepcion(e, "listar_members")
 
     @app.route("/api/members", methods=["POST"])
-    @requerir_autenticacion
+    @requerir_rol("admin")
     def crear_member():
         datos = request.json or {}
         if not datos.get("name"):
@@ -471,7 +523,7 @@ def registrar_endpoints(app):
             return _manejar_excepcion(e, "crear_member")
 
     @app.route("/api/members/<member_id>", methods=["PATCH"])
-    @requerir_autenticacion
+    @requerir_rol("admin")
     def actualizar_member(member_id):
         datos = request.json or {}
         try:
@@ -484,7 +536,7 @@ def registrar_endpoints(app):
             return _manejar_excepcion(e, "actualizar_member")
 
     @app.route("/api/members/<member_id>", methods=["DELETE"])
-    @requerir_autenticacion
+    @requerir_rol("admin")
     def borrar_member(member_id):
         try:
             res = get_client().table("members").delete().eq("id", member_id).execute()
@@ -514,7 +566,7 @@ def registrar_endpoints(app):
             return _manejar_excepcion(e, "listar_deliveries")
 
     @app.route("/api/deliveries", methods=["POST"])
-    @requerir_autenticacion
+    @requerir_rol("admin")
     def crear_delivery():
         datos = request.json or {}
         if not datos.get("memberId"):
@@ -537,7 +589,7 @@ def registrar_endpoints(app):
             return _manejar_excepcion(e, "crear_delivery")
 
     @app.route("/api/deliveries/<int:delivery_id>", methods=["PATCH"])
-    @requerir_autenticacion
+    @requerir_rol("admin")
     def actualizar_delivery(delivery_id):
         datos = request.json or {}
         try:
@@ -559,7 +611,7 @@ def registrar_endpoints(app):
             return _manejar_excepcion(e, "actualizar_delivery")
 
     @app.route("/api/deliveries/<int:delivery_id>", methods=["DELETE"])
-    @requerir_autenticacion
+    @requerir_rol("admin")
     def borrar_delivery(delivery_id):
         try:
             res = get_client().table("deliveries").delete().eq("id", delivery_id).execute()
@@ -570,7 +622,7 @@ def registrar_endpoints(app):
             return _manejar_excepcion(e, "borrar_delivery")
 
     @app.route("/api/deliveries/bulk", methods=["POST"])
-    @requerir_autenticacion
+    @requerir_rol("admin")
     def crear_deliveries_bulk():
         """
         Crea múltiples retiros de una sola vez.
@@ -601,7 +653,9 @@ def registrar_endpoints(app):
         if not fecha:
             return _respuesta_error("El campo 'date' es obligatorio.", 400)
         if not isinstance(filas, list) or len(filas) == 0:
-            return _respuesta_error("El campo 'deliveries' debe ser un array con al menos 1 fila.", 400)
+            return _respuesta_error(
+                "El campo 'deliveries' debe ser un array con al menos 1 fila.", 400
+            )
         if len(filas) > 50:
             return _respuesta_error("Máximo 50 retiros por request.", 400)
 
@@ -612,7 +666,9 @@ def registrar_endpoints(app):
             import datetime as _dt
             _dt.date.fromisoformat(fecha)
         except ValueError:
-            return _respuesta_error(f"Fecha inválida: '{fecha}'. Formato esperado: YYYY-MM-DD.", 400)
+            return _respuesta_error(
+                f"Fecha inválida: '{fecha}'. Formato esperado: YYYY-MM-DD.", 400
+            )
 
         # 2. Recolectar los memberId únicos y verificar que existan
         member_ids = set()
@@ -624,7 +680,12 @@ def registrar_endpoints(app):
         socios_existentes = set()
         if member_ids:
             try:
-                res = client.table("members").select("id").in_("id", list(member_ids)).execute()
+                res = (
+                    client.table("members")
+                    .select("id")
+                    .in_("id", list(member_ids))
+                    .execute()
+                )
                 socios_existentes = {s["id"] for s in (res.data or [])}
             except Exception as e:
                 return _manejar_excepcion(e, "crear_deliveries_bulk.validar_socios")
@@ -652,7 +713,11 @@ def registrar_endpoints(app):
                 if grams_num <= 0:
                     raise ValueError()
             except (TypeError, ValueError):
-                fallidos.append({"index": idx, "memberId": mid, "error": "Los gramos deben ser un número positivo."})
+                fallidos.append({
+                    "index": idx,
+                    "memberId": mid,
+                    "error": "Los gramos deben ser un número positivo.",
+                })
                 continue
 
             filas_validas.append({
@@ -667,12 +732,17 @@ def registrar_endpoints(app):
         guardados = []
         if filas_validas:
             try:
-                filas_para_insertar = [{k: v for k, v in f.items() if k != "_original_index"} for f in filas_validas]
+                filas_para_insertar = [
+                    {k: v for k, v in f.items() if k != "_original_index"}
+                    for f in filas_validas
+                ]
                 res = client.table("deliveries").insert(filas_para_insertar).execute()
                 insertados = res.data or []
 
                 # Cruzar con los índices originales para armar la respuesta
-                for idx_original, insertado in zip([f["_original_index"] for f in filas_validas], insertados):
+                for idx_original, insertado in zip(
+                    [f["_original_index"] for f in filas_validas], insertados
+                ):
                     guardados.append({
                         "index": idx_original,
                         "id": insertado.get("id"),
@@ -688,7 +758,12 @@ def registrar_endpoints(app):
         if guardados:
             try:
                 ids_socios = {g["memberId"] for g in guardados}
-                res = client.table("members").select("id, name").in_("id", list(ids_socios)).execute()
+                res = (
+                    client.table("members")
+                    .select("id, name")
+                    .in_("id", list(ids_socios))
+                    .execute()
+                )
                 mapa_nombres = {s["id"]: s["name"] for s in (res.data or [])}
                 for g in guardados:
                     g["memberName"] = mapa_nombres.get(g["memberId"])
@@ -723,7 +798,7 @@ def registrar_endpoints(app):
             return _manejar_excepcion(e, "listar_plant_lots")
 
     @app.route("/api/plant_lots", methods=["POST"])
-    @requerir_autenticacion
+    @requerir_rol("admin")
     def crear_plant_lot():
         datos = request.json or {}
         if not datos.get("genetics"):
@@ -744,7 +819,7 @@ def registrar_endpoints(app):
             return _manejar_excepcion(e, "crear_plant_lot")
 
     @app.route("/api/plant_lots/<int:lot_id>", methods=["PATCH"])
-    @requerir_autenticacion
+    @requerir_rol("admin")
     def actualizar_plant_lot(lot_id):
         datos = request.json or {}
         try:
@@ -757,7 +832,7 @@ def registrar_endpoints(app):
             return _manejar_excepcion(e, "actualizar_plant_lot")
 
     @app.route("/api/plant_lots/<int:lot_id>", methods=["DELETE"])
-    @requerir_autenticacion
+    @requerir_rol("admin")
     def borrar_plant_lot(lot_id):
         try:
             res = get_client().table("plant_lots").delete().eq("id", lot_id).execute()
@@ -787,7 +862,7 @@ def registrar_endpoints(app):
             return _manejar_excepcion(e, "listar_harvests")
 
     @app.route("/api/harvests", methods=["POST"])
-    @requerir_autenticacion
+    @requerir_rol("admin")
     def crear_harvest():
         datos = request.json or {}
         if not datos.get("genetics"):
@@ -806,7 +881,7 @@ def registrar_endpoints(app):
             return _manejar_excepcion(e, "crear_harvest")
 
     @app.route("/api/harvests/<int:harvest_id>", methods=["PATCH"])
-    @requerir_autenticacion
+    @requerir_rol("admin")
     def actualizar_harvest(harvest_id):
         datos = request.json or {}
         try:
@@ -819,7 +894,7 @@ def registrar_endpoints(app):
             return _manejar_excepcion(e, "actualizar_harvest")
 
     @app.route("/api/harvests/<int:harvest_id>", methods=["DELETE"])
-    @requerir_autenticacion
+    @requerir_rol("admin")
     def borrar_harvest(harvest_id):
         try:
             res = get_client().table("harvests").delete().eq("id", harvest_id).execute()
@@ -843,7 +918,7 @@ def registrar_endpoints(app):
             return _manejar_excepcion(e, "listar_genetics")
 
     @app.route("/api/genetics", methods=["POST"])
-    @requerir_autenticacion
+    @requerir_rol("admin")
     def crear_genetics():
         datos = request.json or {}
         if not datos.get("name"):
@@ -858,7 +933,7 @@ def registrar_endpoints(app):
             return _manejar_excepcion(e, "crear_genetics")
 
     @app.route("/api/genetics/<int:genetics_id>", methods=["PATCH"])
-    @requerir_autenticacion
+    @requerir_rol("admin")
     def actualizar_genetics(genetics_id):
         datos = request.json or {}
         try:
@@ -871,7 +946,7 @@ def registrar_endpoints(app):
             return _manejar_excepcion(e, "actualizar_genetics")
 
     @app.route("/api/genetics/<int:genetics_id>", methods=["DELETE"])
-    @requerir_autenticacion
+    @requerir_rol("admin")
     def borrar_genetics(genetics_id):
         try:
             res = get_client().table("genetics").delete().eq("id", genetics_id).execute()
@@ -926,7 +1001,7 @@ def registrar_endpoints(app):
             return _manejar_excepcion(e, "listar_library")
 
     @app.route("/api/library", methods=["POST"])
-    @requerir_autenticacion
+    @requerir_rol("admin")
     def subir_library():
         # Validar que sea multipart/form-data
         if "file" not in request.files:
@@ -966,6 +1041,14 @@ def registrar_endpoints(app):
                 f"El archivo supera el límite de {MAX_PDF_BYTES // 1024 // 1024} MB.", 400
             )
 
+        # Verificar cabecera mágica PDF: %PDF-
+        # Esto evita que un atacante suba un archivo con content-type
+        # falsificado (application/pdf) pero contenido arbitrario.
+        if not contenido.startswith(b"%PDF-"):
+            return _respuesta_error(
+                "El archivo no es un PDF válido (falta la cabecera %PDF-).", 400
+            )
+
         # Generar nombre único para el archivo en el bucket
         extension = ".pdf"
         nombre_seguro = secure_filename(archivo.filename.rsplit(".", 1)[0]) or "documento"
@@ -985,9 +1068,11 @@ def registrar_endpoints(app):
         except Exception as e:
             return _respuesta_error(f"Error al subir el archivo a Supabase Storage: {e}", 500)
 
-        # Obtener el uid y email del admin que sube (del token Firebase)
-        uid_admin = getattr(request, "uid_autenticado", None)
-        email_admin = request.headers.get("X-User-Email", "").strip() or None
+        # Fuente de verdad del email: el token de Firebase validado.
+        # NO confiamos en X-User-Email (header que el cliente podría falsificar).
+        usuario = getattr(request, "usuario_autenticado", {}) or {}
+        uid_admin = usuario.get("uid")
+        email_admin = usuario.get("email")
 
         # Insertar la fila en la tabla
         try:
@@ -1045,26 +1130,39 @@ def registrar_endpoints(app):
         except Exception as e:
             return _respuesta_error(f"Error al descargar el archivo: {e}", 500)
 
-        # Incrementar el contador de descargas (no bloqueante)
+        # Incrementar el contador de descargas de forma atómica vía RPC.
+        # Si la RPC falla (por ejemplo, la migración SQL no fue aplicada),
+        # cae a un UPDATE clásico no bloqueante.
+        rpc_ok = False
         try:
-            nuevo_count = (doc.get("download_count") or 0) + 1
-            client.table("library_documents").update(
-                {"download_count": nuevo_count}
-            ).eq("id", doc_id).execute()
+            client.rpc(
+                "increment_library_download_count",
+                {"doc_id": doc_id},
+            ).execute()
+            rpc_ok = True
         except Exception:
-            pass  # Si falla, no importa, seguimos sirviendo el archivo
+            rpc_ok = False
+
+        if not rpc_ok:
+            try:
+                nuevo_count = (doc.get("download_count") or 0) + 1
+                client.table("library_documents").update(
+                    {"download_count": nuevo_count}
+                ).eq("id", doc_id).execute()
+            except Exception:
+                pass  # Si falla el fallback, no bloqueamos la descarga
 
         # Servir el archivo
         nombre_descarga = f"{doc['title']}.pdf"
         return send_file(
             BytesIO(contenido),
             mimetype="application/pdf",
-            as_attachment=False,  # para que se abra en el navegador en vez de descargarse
+            as_attachment=False,  # para que se abra en el navegador
             download_name=nombre_descarga,
         )
 
     @app.route("/api/library/<int:doc_id>", methods=["DELETE"])
-    @requerir_autenticacion
+    @requerir_rol("admin")
     def borrar_library(doc_id):
         client = get_client()
 
@@ -1087,9 +1185,8 @@ def registrar_endpoints(app):
         # Borrar el archivo del bucket
         try:
             client.storage.from_(BUCKET_NAME).remove([file_path])
-        except Exception as e:
+        except Exception:
             # Si el archivo no existe en el bucket, seguimos
-            # (puede haber quedado huérfano)
             pass
 
         # Borrar la fila de la tabla
@@ -1101,7 +1198,7 @@ def registrar_endpoints(app):
         return jsonify({"ok": True, "id": doc_id})
 
     @app.route("/api/library/<int:doc_id>", methods=["PATCH"])
-    @requerir_autenticacion
+    @requerir_rol("admin")
     def actualizar_library(doc_id):
         datos = request.json or {}
         if not datos:
@@ -1132,7 +1229,9 @@ def registrar_endpoints(app):
             campos_actualizar["category"] = category
 
         if not campos_actualizar:
-            return _respuesta_error("No se enviaron campos válidos para actualizar.", 400)
+            return _respuesta_error(
+                "No se enviaron campos válidos para actualizar.", 400
+            )
 
         client = get_client()
 
@@ -1150,6 +1249,3 @@ def registrar_endpoints(app):
             return _respuesta_error("Documento no encontrado.", 404)
 
         return jsonify(_fila_library_a_dict(res.data[0]))
-
-
-
