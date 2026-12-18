@@ -7,7 +7,7 @@ from scraper_cannaconnection import buscar_y_extraer_genetica, extraer_desde_url
 from scraper_seedfinder import buscar_en_seedfinder, extraer_desde_url as extraer_desde_url_sf
 from supabase_client import hay_conexion
 from endpoints import registrar_endpoints
-from auth_utils import requerir_autenticacion
+from auth_utils import requerir_autenticacion, requerir_rol, usuario_actual
 
 app = Flask(__name__)
 CORS(app, origins=[
@@ -49,8 +49,10 @@ def _extraer_sf_seguro(url, nombre):
 
 
 @app.route("/api/extraer-genetica", methods=["POST"])
-@requerir_autenticacion
+@requerir_rol("admin")
 def extraer_genetica():
+    # requerir_rol("admin") ya validó token + email verificado + rol.
+    # No se apila @requerir_autenticacion para no validar el token dos veces.
     data = request.json or {}
     nombre_ingresado = data.get("nombre", "").strip()
     link_cc_manual = (data.get("link_cannaconnection") or "").strip()
@@ -137,7 +139,12 @@ def extraer_genetica():
 @app.route("/api/salud", methods=["GET"])
 def salud():
     """Endpoint público (lo usa UptimeRobot). No requiere autenticación."""
-    return jsonify({"status": "ok"})
+    ok, msg = hay_conexion()
+    return jsonify({
+        "status": "ok",
+        "supabase": "ok" if ok else "degradado",
+        "supabase_detalle": msg,
+    })
 
 
 if __name__ == "__main__":
