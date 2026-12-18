@@ -1,46 +1,38 @@
 """
-Validación de tokens de Firebase Auth y resolución de roles (RBAC).
+Validación de JWT de Supabase Auth y resolución de roles (RBAC).
 
-Flujo:
-  1. El frontend, después de loguearse con Firebase, obtiene un ID Token
-     y lo manda en el header Authorization: Bearer <token>.
-  2. Este módulo valida el token contra la API de Firebase (identitytoolkit).
-  3. Para endpoints que requieren rol, se resuelve el rol desde Firestore
-     (documento roles/{uid}) usando un service account de Google Cloud.
-     Si no hay service account configurada, se falla explícitamente con 403
-     en lugar de asumir 'admin' por defecto.
+Sin Firebase. Sin Firestore. Todo Supabase:
 
-Variables de entorno necesarias:
-  - FIREBASE_API_KEY (obligatoria para validar tokens)
-  - FIREBASE_SERVICE_ACCOUNT_JSON (JSON completo de la service account)
-    o GOOGLE_APPLICATION_CREDENTIALS_JSON (mismo JSON) o GOOGLE_APPLICATION_CREDENTIALS
-    (ruta a archivo JSON)
-  - FIREBASE_PROJECT_ID (opcional; si no está, se infiere del service account)
+  - El frontend hace login con supabase-js y obtiene un access_token (JWT).
+  - Lo envía en Authorization: Bearer <access_token>.
+  - El backend verifica la firma del JWT con SUPABASE_JWT_SECRET (HS256).
+  - El rol se lee de la tabla public.user_roles (uid → role) usando la
+    service_role key, con caché corto (60 s).
 
-Diseño de cachés:
-  - _tokens_validados: token → (expira, info). TTL 5 min. Limpieza selectiva
-    de expirados cuando crece > 500 (no se hace .clear() global para no
-    invalidar tokens vigentes de otros workers).
-  - _roles_cache: uid → (expira, rol). TTL 60 s.
-  - _access_token_cache: token OAuth2 de Google → (expira). Se renueva con
-    margen de 60 s antes del vencimiento.
+Variables de entorno:
+  - SUPABASE_JWT_SECRET: JWT Secret del proyecto Supabase (Project Settings →
+    API → JWT Settings). Obligatoria.
+  - SUPABASE_URL y SUPABASE_SERVICE_ROLE_KEY ya las usa supabase_client.py.
+
+Flujo de resolución:
+  1. Se valida el JWT contra SUPABASE_JWT_SECRET. Se extrae `sub` (uid),
+     `email`, `role` (rol de Supabase, no el del club), `exp`.
+  2. Si el token está expirado → 401.
+  3. Para @requerir_rol, se consulta public.user_roles por `sub` (con caché
+     de 60 s) para obtener el rol del club ('admin' o 'socio').
+  4. Si el rol no se puede resolver → 403 explícito. Nunca se asume admin.
 """
 
-import json
-import os
 import time
 from functools import wraps
 
 import jwt
-import requests
 from flask import request, jsonify
 
+from supabase_client import get_client
 
-FIREBASE_LOOKUP_URL = "https://identitytoolkit.googleapis.com/v1/accounts:lookup"
-FIRESTORE_BASE = "https://firestore.googleapis.com/v1"
-GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token"
 
-# Cache de tokens Firebase validados (token → (expira_ts, info_usuario))
+# Cache de tokens validados (token → (expira_ts, info))
 _tokens_validados = {}
 _TOKEN_CACHE_TTL = 300  # 5 minutos
 
@@ -48,177 +40,81 @@ _TOKEN_CACHE_TTL = 300  # 5 minutos
 _roles_cache = {}
 _ROLE_CACHE_TTL = 60  # 1 minuto
 
-# Cache del access token OAuth2 para Firestore
-_access_token_cache = {"token": None, "exp": 0}
-
 
 # ---------------------------------------------------------------------
 # Helpers internos
 # ---------------------------------------------------------------------
 
-def _obtener_api_key():
-    key = os.environ.get("FIREBASE_API_KEY", "").strip()
-    if not key:
+def _obtener_jwt_secret():
+    import os
+    secret = os.environ.get("SUPABASE_JWT_SECRET", "").strip()
+    if not secret:
         raise RuntimeError(
-            "Falta la variable de entorno FIREBASE_API_KEY. "
-            "Configurala en Render (Settings → Environment)."
+            "Falta SUPABASE_JWT_SECRET. Copialo de Supabase → "
+            "Project Settings → API → JWT Settings y cargalo en Render."
         )
-    return key
+    return secret
 
 
-def _service_account_info():
-    """Carga la service account desde env var o archivo.
+def _decodificar_jwt(id_token):
+    """Decodifica y verifica la firma del JWT de Supabase.
 
-    Orden de preferencia:
-      1. FIREBASE_SERVICE_ACCOUNT_JSON (JSON inline)
-      2. GOOGLE_APPLICATION_CREDENTIALS_JSON (JSON inline, alias)
-      3. GOOGLE_APPLICATION_CREDENTIALS (ruta a archivo .json)
+    Supabase usa HS256 con el JWT Secret del proyecto.
+    Devuelve el payload (dict) o lanza excepción.
     """
-    raw = os.environ.get("FIREBASE_SERVICE_ACCOUNT_JSON", "").strip()
-    if not raw:
-        raw = os.environ.get("GOOGLE_APPLICATION_CREDENTIALS_JSON", "").strip()
-    if not raw:
-        path = os.environ.get("GOOGLE_APPLICATION_CREDENTIALS", "").strip()
-        if path and os.path.exists(path):
-            try:
-                with open(path, "r", encoding="utf-8") as f:
-                    raw = f.read()
-            except Exception:
-                return None
-    if not raw:
-        return None
-    try:
-        data = json.loads(raw)
-        if not isinstance(data, dict):
-            return None
-        return data
-    except Exception:
-        return None
-
-
-def _get_access_token():
-    """Obtiene un access token OAuth2 para Firestore vía JWT del service account.
-
-    Devuelve (token, None) o (None, mensaje_error).
-    """
-    now = time.time()
-    if _access_token_cache["token"] and _access_token_cache["exp"] > now + 60:
-        return _access_token_cache["token"], None
-
-    sa = _service_account_info()
-    if not sa:
-        return None, "Service account no configurada (FIREBASE_SERVICE_ACCOUNT_JSON)"
-
-    try:
-        client_email = sa["client_email"]
-        private_key = sa["private_key"]
-        token_uri = sa.get("token_uri") or GOOGLE_TOKEN_URL
-    except KeyError as e:
-        return None, f"Service account inválida: falta {e}"
-
-    now_int = int(now)
-    payload = {
-        "iss": client_email,
-        "scope": "https://www.googleapis.com/auth/datastore",
-        "aud": token_uri,
-        "iat": now_int,
-        "exp": now_int + 3600,
-    }
-    try:
-        assertion = jwt.encode(payload, private_key, algorithm="RS256")
-    except Exception as e:
-        return None, f"Error al firmar JWT: {e}"
-
-    try:
-        res = requests.post(
-            token_uri,
-            data={
-                "grant_type": "urn:ietf:params:oauth:grant-type:jwt-bearer",
-                "assertion": assertion,
-            },
-            timeout=5,
-        )
-    except requests.RequestException as e:
-        return None, f"Error al pedir token OAuth: {e}"
-
-    if res.status_code != 200:
-        return None, f"Token OAuth falló ({res.status_code}): {res.text[:200]}"
-
-    try:
-        data = res.json()
-    except Exception:
-        return None, "Respuesta OAuth inválida"
-
-    token = data.get("access_token")
-    exp_in = int(data.get("expires_in", 3600))
-    if not token:
-        return None, "Token OAuth vacío"
-
-    _access_token_cache["token"] = token
-    _access_token_cache["exp"] = now + exp_in
-    return token, None
-
-
-def _leer_rol_firestore(uid):
-    """Lee el documento roles/{uid} de Firestore vía REST.
-
-    Devuelve (rol_str, None) o (None, mensaje_error).
-    """
-    project_id = os.environ.get("FIREBASE_PROJECT_ID", "").strip()
-    if not project_id:
-        sa = _service_account_info()
-        if sa and sa.get("project_id"):
-            project_id = sa["project_id"]
-    if not project_id:
-        return None, "FIREBASE_PROJECT_ID no configurado"
-
-    access_token, err = _get_access_token()
-    if err:
-        return None, err
-
-    url = (
-        f"{FIRESTORE_BASE}/projects/{project_id}"
-        f"/databases/(default)/documents/roles/{uid}"
+    secret = _obtener_jwt_secret()
+    return jwt.decode(
+        id_token,
+        secret,
+        algorithms=["HS256"],
+        options={
+            "verify_signature": True,
+            "verify_exp": True,
+            "verify_aud": False,  # el `aud` de Supabase es "authenticated", no lo exigimos
+        },
     )
+
+
+def _leer_rol_db(uid):
+    """Lee el rol del club desde public.user_roles usando service_role.
+
+    Devuelve (rol, None) o (None, mensaje_error).
+    """
     try:
-        res = requests.get(
-            url,
-            headers={"Authorization": f"Bearer {access_token}"},
-            timeout=5,
+        client = get_client()
+        res = (
+            client.table("user_roles")
+            .select("role")
+            .eq("user_id", uid)
+            .limit(1)
+            .execute()
         )
-    except requests.RequestException as e:
-        return None, f"Error al consultar Firestore: {e}"
+    except Exception as e:
+        return None, f"Error consultando user_roles: {e}"
 
-    if res.status_code == 404:
-        return None, "Rol no encontrado"
-    if res.status_code != 200:
-        return None, f"Firestore error {res.status_code}: {res.text[:200]}"
+    if not res.data:
+        return None, "Usuario sin rol asignado en user_roles"
 
-    try:
-        data = res.json()
-    except Exception:
-        return None, "Respuesta Firestore inválida"
-
-    fields = data.get("fields") or {}
-    # Aceptamos los nombres de campo más comunes: role, rol, roleName
-    campo = fields.get("role") or fields.get("rol") or fields.get("roleName")
-    if not campo:
-        return None, "Documento sin campo role"
-
-    if "stringValue" in campo:
-        return campo["stringValue"], None
-    return None, "Campo role no es string"
+    return res.data[0].get("role"), None
 
 
 # ---------------------------------------------------------------------
 # API pública
 # ---------------------------------------------------------------------
 
-def validar_token_firebase(id_token):
-    """Valida un ID Token de Firebase.
+def validar_token_supabase(id_token):
+    """Valida un access_token JWT de Supabase.
 
-    Devuelve (True, {"uid": ..., "email": ..., "email_verified": bool}) si
-    es válido, o (False, mensaje_error) si no.
+    Devuelve (True, {"uid": ..., "email": ..., "email_verified": bool})
+    o (False, mensaje_error).
+
+    Nota sobre email_verified:
+      Supabase no emite un campo `email_verified` en el JWT por defecto.
+      Si el proyecto tiene "Confirm email" ON, los usuarios no confirmados
+      no pueden obtener token. Si está OFF, todos los que tienen token
+      se consideran verificados a efectos prácticos. Usamos
+      `email_confirmed_at` del user metadata si está presente, o True
+      por defecto (el proyecto decidió la política con Confirm email).
     """
     if not id_token:
         return False, "Token ausente"
@@ -231,37 +127,30 @@ def validar_token_firebase(id_token):
         _tokens_validados.pop(id_token, None)
 
     try:
-        api_key = _obtener_api_key()
+        payload = _decodificar_jwt(id_token)
+    except jwt.ExpiredSignatureError:
+        return False, "Token expirado"
+    except jwt.InvalidTokenError as e:
+        return False, f"Token inválido: {e}"
     except RuntimeError as e:
         return False, str(e)
 
-    try:
-        res = requests.post(
-            f"{FIREBASE_LOOKUP_URL}?key={api_key}",
-            json={"idToken": id_token},
-            timeout=5,
-        )
-    except requests.RequestException as e:
-        return False, f"Error al contactar Firebase: {e}"
-
-    if res.status_code != 200:
-        return False, "Token inválido o expirado"
-
-    try:
-        data = res.json()
-    except Exception:
-        return False, "Respuesta Firebase inválida"
-
-    usuarios = data.get("users", [])
-    if not usuarios:
-        return False, "Token no corresponde a ningún usuario"
-
-    usuario = usuarios[0]
-    uid = usuario.get("localId")
-    email = usuario.get("email")
-    email_verified = bool(usuario.get("emailVerified", False))
+    uid = payload.get("sub")
+    email = payload.get("email")
     if not uid:
-        return False, "Token sin uid"
+        return False, "Token sin sub (uid)"
+
+    # Email verificado: ver Supabase "Confirm email".
+    # Si el proyecto lo tiene ON, los no confirmados no obtienen token.
+    # Si está OFF, consideramos verificado = True.
+    # El payload de Supabase incluye `email_confirmed_at` en algunos casos.
+    email_verified = True
+    if "email_confirmed_at" in payload:
+        email_verified = bool(payload["email_confirmed_at"])
+    elif "app_metadata" in payload and isinstance(payload["app_metadata"], dict):
+        if "provider" in payload["app_metadata"]:
+            # login por email/password: si tiene token, está confirmado
+            email_verified = True
 
     info = {
         "uid": uid,
@@ -270,9 +159,7 @@ def validar_token_firebase(id_token):
     }
     _tokens_validados[id_token] = (ahora + _TOKEN_CACHE_TTL, info)
 
-    # Limpieza selectiva: solo eliminamos los tokens ya expirados.
-    # No hacemos .clear() global para no invalidar tokens vigentes
-    # de otros workers ni perder la caché completa de golpe.
+    # Limpieza selectiva de expirados
     if len(_tokens_validados) > 500:
         expirados = [
             k for k, (exp, _) in _tokens_validados.items() if exp <= ahora
@@ -284,14 +171,17 @@ def validar_token_firebase(id_token):
 
 
 def obtener_rol(uid):
-    """Devuelve el rol del usuario (cacheado 60 s). None si no se puede resolver."""
+    """Devuelve el rol del club ('admin' | 'socio') con caché de 60 s.
+
+    None si no se puede resolver.
+    """
     ahora = time.time()
     if uid in _roles_cache:
         expira, rol = _roles_cache[uid]
         if expira > ahora:
             return rol
 
-    rol, err = _leer_rol_firestore(uid)
+    rol, err = _leer_rol_db(uid)
     if err:
         return None
 
@@ -300,7 +190,7 @@ def obtener_rol(uid):
 
 
 def usuario_actual():
-    """Devuelve el dict del usuario autenticado (o None si no hay request auth)."""
+    """Devuelve el dict del usuario autenticado (o None)."""
     return getattr(request, "usuario_autenticado", None)
 
 
@@ -309,22 +199,26 @@ def usuario_actual():
 # ---------------------------------------------------------------------
 
 def requerir_autenticacion(f):
-    """Decorador: exige token de Firebase válido.
+    """Exige access_token de Supabase válido.
 
     Adjunta:
       - request.uid_autenticado (retrocompatibilidad)
-      - request.usuario_autenticado = {"uid", "email", "email_verified"}
+      - request.usuario_autenticado = {uid, email, email_verified}
     """
     @wraps(f)
     def wrapper(*args, **kwargs):
         header = request.headers.get("Authorization", "")
         if not header.startswith("Bearer "):
-            return jsonify({"error": "Falta autenticación (header Authorization)"}), 401
+            return jsonify(
+                {"error": "Falta autenticación (header Authorization)"}
+            ), 401
 
         id_token = header[len("Bearer "):].strip()
-        ok, resultado = validar_token_firebase(id_token)
+        ok, resultado = validar_token_supabase(id_token)
         if not ok:
-            return jsonify({"error": f"Autenticación inválida: {resultado}"}), 401
+            return jsonify(
+                {"error": f"Autenticación inválida: {resultado}"}
+            ), 401
 
         request.uid_autenticado = resultado["uid"]
         request.usuario_autenticado = resultado
@@ -334,10 +228,10 @@ def requerir_autenticacion(f):
 
 
 def requerir_rol(*roles_permitidos):
-    """Decorador: exige token válido + email verificado + rol en roles_permitidos.
+    """Exige token válido + rol en roles_permitidos.
 
-    Si el rol no se puede resolver (p. ej. falta service account), responde
-    403 con mensaje explícito. Nunca otorga 'admin' por defecto.
+    Si el rol no se puede resolver, responde 403 explícito. Nunca asume
+    'admin' por defecto.
     """
     def decorator(f):
         @wraps(f)
@@ -349,7 +243,7 @@ def requerir_rol(*roles_permitidos):
                 ), 401
 
             id_token = header[len("Bearer "):].strip()
-            ok, resultado = validar_token_firebase(id_token)
+            ok, resultado = validar_token_supabase(id_token)
             if not ok:
                 return jsonify(
                     {"error": f"Autenticación inválida: {resultado}"}
@@ -367,7 +261,8 @@ def requerir_rol(*roles_permitidos):
                 return jsonify({
                     "error": (
                         "No se pudo resolver el rol del usuario. "
-                        "Verificá la configuración de service account en el backend."
+                        "Verificá que exista una fila en public.user_roles "
+                        "para este uid."
                     )
                 }), 403
 
