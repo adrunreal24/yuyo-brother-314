@@ -2,17 +2,7 @@
  * =====================================================================
  * CONFIGURACIÓN DEL CLUB
  * =====================================================================
- *
- * Este archivo concentra TODOS los valores que cambian entre clubes.
- * Otro club que quiera usar este panel, solo necesita:
- *
- *   1. Hacer fork del repositorio.
- *   2. Editar este archivo con sus propios valores.
- *   3. Configurar sus propias credenciales (Supabase, Firebase) en
- *      las variables de entorno de Render y en `firebase` acá abajo.
- *   4. Deployar. Listo.
- *
- * NO hace falta tocar index.html ni el backend para personalizar.
+ * Auth: Supabase Auth (email + contraseña). Sin Firebase.
  * =====================================================================
  */
 
@@ -31,20 +21,19 @@ const CONFIG = {
   // URLS DEL SISTEMA
   // -------------------------------------------------------------------
   urls: {
-    // URL del backend Flask (Render).
     apiBase: "https://yb314-genetica-api.onrender.com",
   },
 
   // -------------------------------------------------------------------
-  // CREDENCIALES DE FIREBASE AUTH (SOLO LOGIN)
+  // SUPABASE (público: url + anon key)
   // -------------------------------------------------------------------
-  firebase: {
-    apiKey: "AIzaSyCpb7A0mmgryehb1ln19-hN4BXAxUehgLY",
-    authDomain: "yuyo-brother-314.firebaseapp.com",
-    projectId: "yuyo-brother-314",
-    storageBucket: "yuyo-brother-314.firebasestorage.app",
-    messagingSenderId: "821095677035",
-    appId: "1:821095677035:web:44201bd47f10e75024052e"
+  // La anon key es pública por diseño. La seguridad real la dan:
+  //   - RLS en Postgres.
+  //   - La service_role key que vive solo en el backend (Render env).
+  // -------------------------------------------------------------------
+  supabase: {
+    url: "https://xxxxxxxxxxxx.supabase.co",
+    anonKey: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9....PEGA_TU_ANON_KEY",
   },
 
   // -------------------------------------------------------------------
@@ -58,7 +47,7 @@ const CONFIG = {
   },
 
   // -------------------------------------------------------------------
-  // OPCIONES DE DOMINIO (valores que aparecen en los <select>)
+  // OPCIONES DE DOMINIO
   // -------------------------------------------------------------------
   estadosSocio: [
     "Miembro Activo",
