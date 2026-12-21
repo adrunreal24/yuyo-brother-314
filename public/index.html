@@ -712,1588 +712,1421 @@
   <!-- ============================================================ -->
   <!-- SCRIPT MODULE                                                 -->
   <!-- ============================================================ -->
-  <script type="module">
-    import CONFIG from './config.js';
-    import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.7.0/firebase-app.js';
-    import {
-      getAuth,
-      signInWithEmailAndPassword,
-      signOut,
-      onAuthStateChanged,
-    } from 'https://www.gstatic.com/firebasejs/10.7.0/firebase-auth.js';
-    import {
-      getFirestore,
-      doc,
-      getDoc,
-    } from 'https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore.js';
+<script type="module">
+  import CONFIG from './config.js';
+  import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4';
 
-    // -----------------------------------------------------------------
-    // FIREBASE
-    // -----------------------------------------------------------------
-    const firebaseApp = initializeApp(CONFIG.firebase);
-    const auth = getAuth(firebaseApp);
-    const db = getFirestore(firebaseApp);
+  // -----------------------------------------------------------------
+  // SUPABASE CLIENT
+  // -----------------------------------------------------------------
+  const supabase = createClient(CONFIG.supabase.url, CONFIG.supabase.anonKey, {
+    auth: {
+      persistSession: true,
+      autoRefreshToken: true,
+      detectSessionInUrl: true,
+      storage: window.localStorage,
+      storageKey: 'yb314-auth',
+    },
+  });
 
-    // -----------------------------------------------------------------
-    // ESTADO GLOBAL
-    // -----------------------------------------------------------------
-    let members = [];
-    let deliveries = [];
-    let plantLots = [];
-    let harvests = [];
-    let genetics = [];
-    let libraryDocs = [];
-    let currentUser = null;   // { uid, email }
-    let currentRole = 'socio';
+  // -----------------------------------------------------------------
+  // ESTADO GLOBAL
+  // -----------------------------------------------------------------
+  let members = [];
+  let deliveries = [];
+  let plantLots = [];
+  let harvests = [];
+  let genetics = [];
+  let libraryDocs = [];
+  let currentUser = null;   // { id, email }
+  let currentSession = null;
+  let currentRole = 'socio';
 
-    // Charts
-    let chartGramsByDate = null;
-    let chartTopMembers = null;
+  let chartGramsByDate = null;
+  let chartTopMembers = null;
 
-    // -----------------------------------------------------------------
-    // HELPERS
-    // -----------------------------------------------------------------
-    const $ = (id) => document.getElementById(id);
-    const qs = (sel, root = document) => root.querySelector(sel);
-    const qsa = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+  // -----------------------------------------------------------------
+  // HELPERS
+  // -----------------------------------------------------------------
+  const $ = (id) => document.getElementById(id);
+  const qs = (sel, root = document) => root.querySelector(sel);
+  const qsa = (sel, root = document) => Array.from(root.querySelectorAll(sel));
 
-    function escapeHtml(s) {
-      if (s == null) return '';
-      return String(s)
-        .replaceAll('&', '&amp;')
-        .replaceAll('<', '&lt;')
-        .replaceAll('>', '&gt;')
-        .replaceAll('"', '&quot;')
-        .replaceAll("'", '&#39;');
-    }
+  function escapeHtml(s) {
+    if (s == null) return '';
+    return String(s)
+      .replaceAll('&', '&amp;')
+      .replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;')
+      .replaceAll('"', '&quot;')
+      .replaceAll("'", '&#39;');
+  }
 
-    function fmtGramos(n) {
-      const v = Number(n) || 0;
-      return v.toLocaleString('es-UY', { maximumFractionDigits: 1 }) + ' g';
-    }
+  function fmtGramos(n) {
+    const v = Number(n) || 0;
+    return v.toLocaleString('es-UY', { maximumFractionDigits: 1 }) + ' g';
+  }
 
-    function fmtDate(d) {
-      if (!d) return '—';
-      // Asumimos YYYY-MM-DD
-      const [y, m, day] = String(d).split('-');
-      if (!y || !m || !day) return d;
-      return `${day}/${m}/${y}`;
-    }
+  function fmtDate(d) {
+    if (!d) return '—';
+    const [y, m, day] = String(d).split('-');
+    if (!y || !m || !day) return d;
+    return `${day}/${m}/${y}`;
+  }
 
-    function toast(msg, kind = 'info') {
-      const colors = {
-        info: 'bg-slate-800',
-        ok: 'bg-emerald-700',
-        error: 'bg-red-700',
-        warn: 'bg-amber-600',
-      };
-      const el = document.createElement('div');
-      el.className = `${colors[kind] || colors.info} text-white text-sm px-4 py-2.5 rounded-lg shadow-lg max-w-xs`;
-      el.textContent = msg;
-      $('toastContainer').appendChild(el);
-      setTimeout(() => {
-        el.style.transition = 'opacity .3s';
-        el.style.opacity = '0';
-        setTimeout(() => el.remove(), 320);
-      }, 3200);
-    }
+  function toast(msg, kind = 'info') {
+    const colors = {
+      info: 'bg-slate-800',
+      ok: 'bg-emerald-700',
+      error: 'bg-red-700',
+      warn: 'bg-amber-600',
+    };
+    const el = document.createElement('div');
+    el.className = `${colors[kind] || colors.info} text-white text-sm px-4 py-2.5 rounded-lg shadow-lg max-w-xs`;
+    el.textContent = msg;
+    $('toastContainer').appendChild(el);
+    setTimeout(() => {
+      el.style.transition = 'opacity .3s';
+      el.style.opacity = '0';
+      setTimeout(() => el.remove(), 320);
+    }, 3200);
+  }
 
-    // -----------------------------------------------------------------
-    // API HELPER (con Bearer Firebase)
-    // -----------------------------------------------------------------
-    async function apiFetch(path, options = {}) {
-      if (!auth.currentUser) throw new Error('No autenticado');
-      const token = await auth.currentUser.getIdToken();
-      const headers = {
-        ...(options.headers || {}),
-        'Authorization': `Bearer ${token}`,
-      };
-      const res = await fetch(`${CONFIG.urls.apiBase}${path}`, { ...options, headers });
-      if (!res.ok) {
-        let errMsg = `HTTP ${res.status}`;
-        try {
-          const data = await res.json();
-          if (data && data.error) errMsg = data.error;
-        } catch (_) {}
-        throw new Error(errMsg);
-      }
-      const ct = res.headers.get('content-type') || '';
-      if (ct.includes('application/json')) return res.json();
-      return res;
-    }
+  // -----------------------------------------------------------------
+  // API HELPER (Bearer = access_token de Supabase)
+  // -----------------------------------------------------------------
+  async function getAccessToken() {
+    const { data, error } = await supabase.auth.getSession();
+    if (error || !data.session) return null;
+    return data.session.access_token;
+  }
 
-    // -----------------------------------------------------------------
-    // ROLE
-    // -----------------------------------------------------------------
-    async function loadUserRole(uid) {
+  async function apiFetch(path, options = {}) {
+    const token = await getAccessToken();
+    if (!token) throw new Error('No autenticado');
+
+    const headers = {
+      ...(options.headers || {}),
+      'Authorization': `Bearer ${token}`,
+    };
+    const res = await fetch(`${CONFIG.urls.apiBase}${path}`, { ...options, headers });
+    if (!res.ok) {
+      let errMsg = `HTTP ${res.status}`;
       try {
-        const ref = doc(db, 'roles', uid);
-        const snap = await getDoc(ref);
-        if (snap.exists()) {
-          const data = snap.data();
-          const role = data.role || data.rol || data.roleName || 'socio';
-          return String(role).toLowerCase();
+        const data = await res.json();
+        if (data && data.error) errMsg = data.error;
+      } catch (_) {}
+      // Si el token expiró, refrescamos y reintentamos una vez
+      if (res.status === 401) {
+        const { data: refreshed } = await supabase.auth.refreshSession();
+        if (refreshed && refreshed.session) {
+          const retryHeaders = {
+            ...(options.headers || {}),
+            'Authorization': `Bearer ${refreshed.session.access_token}`,
+          };
+          const retry = await fetch(`${CONFIG.urls.apiBase}${path}`, { ...options, headers: retryHeaders });
+          if (retry.ok) {
+            const ct = retry.headers.get('content-type') || '';
+            if (ct.includes('application/json')) return retry.json();
+            return retry;
+          }
         }
-      } catch (e) {
-        console.warn('[role] no se pudo leer Firestore:', e);
       }
-      return 'socio';
+      throw new Error(errMsg);
     }
+    const ct = res.headers.get('content-type') || '';
+    if (ct.includes('application/json')) return res.json();
+    return res;
+  }
 
-    function applyRoleUI(role) {
-      document.body.classList.remove('role-viewer', 'role-admin');
-      if (role === 'admin') {
-        document.body.classList.add('role-admin');
-      } else {
-        document.body.classList.add('role-viewer');
+  // -----------------------------------------------------------------
+  // ROLE (leído de public.user_roles vía RLS)
+  // -----------------------------------------------------------------
+  async function loadUserRole(uid) {
+    try {
+      const { data, error } = await supabase
+        .from('user_roles')
+        .select('role')
+        .eq('user_id', uid)
+        .limit(1)
+        .maybeSingle();
+
+      if (error) {
+        console.warn('[role] error Supabase:', error.message);
+        return 'socio';
       }
+      if (data && data.role) return String(data.role).toLowerCase();
+    } catch (e) {
+      console.warn('[role] excepción:', e);
     }
+    return 'socio';
+  }
 
-    // -----------------------------------------------------------------
-    // CARGA DE DATOS
-    // -----------------------------------------------------------------
-    async function loadAllData() {
-      setSync('loading');
-      try {
-        const [m, d, l, h, g, lib] = await Promise.all([
-          apiFetch('/api/members'),
-          apiFetch('/api/deliveries'),
-          apiFetch('/api/plant_lots'),
-          apiFetch('/api/harvests'),
-          apiFetch('/api/genetics'),
-          apiFetch('/api/library'),
-        ]);
-        members = m || [];
-        deliveries = d || [];
-        plantLots = l || [];
-        harvests = h || [];
-        genetics = g || [];
-        libraryDocs = lib || [];
-        setSync('ok');
-      } catch (e) {
-        console.error(e);
-        setSync('error');
-        toast('Error al cargar datos: ' + e.message, 'error');
-      }
-      renderAll();
+  function applyRoleUI(role) {
+    document.body.classList.remove('role-viewer', 'role-admin');
+    if (role === 'admin') {
+      document.body.classList.add('role-admin');
+    } else {
+      document.body.classList.add('role-viewer');
     }
+  }
 
-    function setSync(state) {
-      const el = $('syncStatus');
-      if (!el) return;
-      if (state === 'loading') {
-        el.innerHTML = '<i data-lucide="loader-2" class="w-3 h-3 animate-spin"></i><span class="hidden sm:inline">Conectando...</span>';
-      } else if (state === 'ok') {
-        el.innerHTML = '<i data-lucide="check-circle-2" class="w-3 h-3"></i><span class="hidden sm:inline">Sincronizado</span>';
-      } else {
-        el.innerHTML = '<i data-lucide="alert-circle" class="w-3 h-3 text-red-300"></i><span class="hidden sm:inline">Sin conexión</span>';
-      }
-      if (window.lucide) window.lucide.createIcons();
+  // -----------------------------------------------------------------
+  // CARGA DE DATOS
+  // -----------------------------------------------------------------
+  async function loadAllData() {
+    setSync('loading');
+    try {
+      const [m, d, l, h, g, lib] = await Promise.all([
+        apiFetch('/api/members'),
+        apiFetch('/api/deliveries'),
+        apiFetch('/api/plant_lots'),
+        apiFetch('/api/harvests'),
+        apiFetch('/api/genetics'),
+        apiFetch('/api/library'),
+      ]);
+      members = m || [];
+      deliveries = d || [];
+      plantLots = l || [];
+      harvests = h || [];
+      genetics = g || [];
+      libraryDocs = lib || [];
+      setSync('ok');
+    } catch (e) {
+      console.error(e);
+      setSync('error');
+      toast('Error al cargar datos: ' + e.message, 'error');
     }
+    renderAll();
+  }
 
-    // -----------------------------------------------------------------
-    // RENDER GLOBAL
-    // -----------------------------------------------------------------
-    function renderAll() {
-      renderKPIs();
-      renderHome();
-      renderDeliveries();
-      renderMembers();
-      renderGrowLots();
-      renderHarvests();
-      renderStockDuration();
-      renderGeneticsLibrary();
-      renderLibrary();
-      renderCharts();
+  function setSync(state) {
+    const el = $('syncStatus');
+    if (!el) return;
+    if (state === 'loading') {
+      el.innerHTML = '<i data-lucide="loader-2" class="w-3 h-3 animate-spin"></i><span class="hidden sm:inline">Conectando...</span>';
+    } else if (state === 'ok') {
+      el.innerHTML = '<i data-lucide="check-circle-2" class="w-3 h-3"></i><span class="hidden sm:inline">Sincronizado</span>';
+    } else {
+      el.innerHTML = '<i data-lucide="alert-circle" class="w-3 h-3 text-red-300"></i><span class="hidden sm:inline">Sin conexión</span>';
     }
+    if (window.lucide) window.lucide.createIcons();
+  }
 
-    // -----------------------------------------------------------------
-    // KPIs
-    // -----------------------------------------------------------------
-    function renderKPIs() {
-      const totalGrams = deliveries.reduce((s, d) => s + (Number(d.grams) || 0), 0);
-      const totalDel = deliveries.length;
-      const activos = members.filter(m => m.status === 'Miembro Activo').length;
-      const avg = totalDel > 0 ? totalGrams / totalDel : 0;
+  // -----------------------------------------------------------------
+  // RENDER GLOBAL
+  // -----------------------------------------------------------------
+  function renderAll() {
+    renderKPIs();
+    renderHome();
+    renderDeliveries();
+    renderMembers();
+    renderGrowLots();
+    renderHarvests();
+    renderStockDuration();
+    renderGeneticsLibrary();
+    renderLibrary();
+    renderCharts();
+  }
 
-      $('kpi-total-grams').textContent = fmtGramos(totalGrams);
-      $('kpi-total-deliveries').textContent = String(totalDel);
-      $('kpi-active-members').textContent = String(activos);
-      $('kpi-avg-grams').textContent = avg > 0 ? fmtGramos(avg) : '0 g';
+  function renderKPIs() {
+    const totalGrams = deliveries.reduce((s, d) => s + (Number(d.grams) || 0), 0);
+    const totalDel = deliveries.length;
+    const activos = members.filter(m => m.status === 'Miembro Activo').length;
+    const avg = totalDel > 0 ? totalGrams / totalDel : 0;
+    $('kpi-total-grams').textContent = fmtGramos(totalGrams);
+    $('kpi-total-deliveries').textContent = String(totalDel);
+    $('kpi-active-members').textContent = String(activos);
+    $('kpi-avg-grams').textContent = avg > 0 ? fmtGramos(avg) : '0 g';
+  }
+
+  function renderHome() {
+    const cosechado = harvests.reduce((s, h) => s + (Number(h.grams) || 0), 0);
+    const retirado = deliveries.reduce((s, d) => s + (Number(d.grams) || 0), 0);
+    const stock = Math.max(0, cosechado - retirado);
+    $('home-stock-value').textContent = fmtGramos(stock);
+    const msgEl = $('home-stock-msg');
+    if (stock < CONFIG.limites.stockBajoUmbral) {
+      msgEl.textContent = 'Stock bajo. Conviene planificar nueva cosecha.';
+      msgEl.className = 'text-xs text-red-600 mt-1 font-medium';
+    } else {
+      msgEl.textContent = `Umbral bajo: ${CONFIG.limites.stockBajoUmbral} g`;
+      msgEl.className = 'text-xs text-slate-500 mt-1';
     }
+    const activos = plantLots.filter(l => !l.harvested);
+    $('home-lots-value').textContent = `${activos.length} lotes activos`;
+    const totalPlantas = activos.reduce((s, l) => s + (Number(l.plantCount) || 0), 0);
+    const byPhase = {};
+    activos.forEach(l => { byPhase[l.phase] = (byPhase[l.phase] || 0) + (Number(l.plantCount) || 0); });
+    const breakdown = Object.entries(byPhase).map(([k, v]) => `${k}: ${v}`).join(' · ') || 'Sin lotes activos';
+    $('home-lots-breakdown').textContent = `${totalPlantas} plantas en total · ${breakdown}`;
 
-    // -----------------------------------------------------------------
-    // HOME
-    // -----------------------------------------------------------------
-    function renderHome() {
-      // Stock real = cosechas - retiros
-      const cosechado = harvests.reduce((s, h) => s + (Number(h.grams) || 0), 0);
-      const retirado = deliveries.reduce((s, d) => s + (Number(d.grams) || 0), 0);
-      const stock = Math.max(0, cosechado - retirado);
-
-      $('home-stock-value').textContent = fmtGramos(stock);
-      const msgEl = $('home-stock-msg');
-      if (stock < CONFIG.limites.stockBajoUmbral) {
-        msgEl.textContent = 'Stock bajo. Conviene planificar nueva cosecha.';
-        msgEl.className = 'text-xs text-red-600 mt-1 font-medium';
-      } else {
-        msgEl.textContent = `Umbral bajo: ${CONFIG.limites.stockBajoUmbral} g`;
-        msgEl.className = 'text-xs text-slate-500 mt-1';
-      }
-
-      // Lotes activos
-      const activos = plantLots.filter(l => !l.harvested);
-      $('home-lots-value').textContent = `${activos.length} lotes activos`;
-      const totalPlantas = activos.reduce((s, l) => s + (Number(l.plantCount) || 0), 0);
-      const byPhase = {};
-      activos.forEach(l => { byPhase[l.phase] = (byPhase[l.phase] || 0) + (Number(l.plantCount) || 0); });
-      const breakdown = Object.entries(byPhase).map(([k, v]) => `${k}: ${v}`).join(' · ') || 'Sin lotes activos';
-      $('home-lots-breakdown').textContent = `${totalPlantas} plantas en total · ${breakdown}`;
-
-      // Cupo por socio
-      const cupoList = $('home-quota-list');
-      const yearNow = new Date().getFullYear();
-      const porSocio = {};
-      deliveries.forEach(d => {
-        if (String(d.date || '').startsWith(String(yearNow))) {
-          porSocio[d.memberId] = (porSocio[d.memberId] || 0) + (Number(d.grams) || 0);
-        }
-      });
-      const cerca = Object.entries(porSocio)
-        .filter(([, g]) => g >= CONFIG.limites.cupoAnualGramos * 0.8)
-        .sort((a, b) => b[1] - a[1]);
-      if (!cerca.length) {
-        cupoList.innerHTML = '<p class="text-xs text-slate-400">Ninguno cerca del cupo.</p>';
-      } else {
-        cupoList.innerHTML = cerca.map(([mid, g]) => {
-          const m = members.find(x => x.id === mid);
-          return `<div class="flex items-center justify-between text-xs bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">
-            <span class="font-medium text-amber-900">${escapeHtml(m?.name || '—')}</span>
-            <span class="font-bold text-amber-700">${fmtGramos(g)} / ${fmtGramos(CONFIG.limites.cupoAnualGramos)}</span>
-          </div>`;
-        }).join('');
-      }
-
-      // Pendientes
-      const pend = members.filter(m => m.status === 'Pendiente de Aprobación');
-      const pendEl = $('home-pending-list');
-      if (!pend.length) {
-        pendEl.innerHTML = '<p class="text-xs text-slate-400">Sin pendientes.</p>';
-      } else {
-        pendEl.innerHTML = pend.map(m => `
-          <div class="flex items-center justify-between text-xs bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5">
-            <span class="font-medium text-slate-700">${escapeHtml(m.name || '—')}</span>
-            <span class="text-slate-400">${fmtDate(m.date)}</span>
-          </div>
-        `).join('');
-      }
-
-      // Últimos retiros (5)
-      const ultimos = [...deliveries].sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 5);
-      const recentEl = $('home-recent-deliveries');
-      if (!ultimos.length) {
-        recentEl.innerHTML = '<p class="p-4 text-xs text-slate-400">Sin retiros registrados.</p>';
-      } else {
-        recentEl.innerHTML = ultimos.map(d => {
-          const m = members.find(x => x.id === d.memberId);
-          const mName = d.memberName || m?.name || '—';
-          return `<div class="flex items-center justify-between px-4 py-3">
-            <div>
-              <p class="font-medium text-slate-800 text-sm">${escapeHtml(mName)}</p>
-              <p class="text-xs text-slate-500">${fmtDate(d.date)} · ${escapeHtml(d.species || '—')}</p>
-            </div>
-            <span class="font-bold text-emerald-700 text-sm">${fmtGramos(d.grams)}</span>
-          </div>`;
-        }).join('');
-      }
-    }
-
-    // -----------------------------------------------------------------
-    // DELIVERIES (listado)
-    // -----------------------------------------------------------------
-    function renderDeliveries() {
-      const q = ($('searchDelivery')?.value || '').toLowerCase().trim();
-      const sorted = [...deliveries].sort((a, b) => String(b.date).localeCompare(String(a.date)));
-      const filtered = sorted.filter(d => {
-        if (!q) return true;
-        const m = members.find(x => x.id === d.memberId);
-        const mName = (d.memberName || m?.name || '').toLowerCase();
-        return String(d.date || '').toLowerCase().includes(q) || mName.includes(q);
-      });
-
-      const cont = $('deliveriesContainer');
-      if (!filtered.length) {
-        cont.innerHTML = '<p class="text-sm text-slate-400 text-center py-6">Sin resultados.</p>';
-        return;
-      }
-
-      // Agrupado por fecha
-      const byDate = {};
-      filtered.forEach(d => {
-        const key = d.date || 'sin-fecha';
-        (byDate[key] = byDate[key] || []).push(d);
-      });
-
-      cont.innerHTML = Object.entries(byDate).map(([date, arr]) => {
-        const total = arr.reduce((s, d) => s + (Number(d.grams) || 0), 0);
-        return `<div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-          <div class="px-4 py-3 bg-slate-50 border-b border-slate-100 flex items-center justify-between">
-            <span class="font-semibold text-sm text-slate-700">${fmtDate(date)}</span>
-            <span class="text-xs text-slate-500">${arr.length} retiros · ${fmtGramos(total)}</span>
-          </div>
-          <div class="divide-y divide-slate-100">
-            ${arr.map(d => {
-              const m = members.find(x => x.id === d.memberId);
-              const mName = d.memberName || m?.name || '—';
-              return `<div class="flex items-center justify-between px-4 py-3">
-                <div class="min-w-0 flex-1">
-                  <p class="font-medium text-slate-800 text-sm truncate">${escapeHtml(mName)}</p>
-                  <p class="text-xs text-slate-500">${escapeHtml(d.species || '—')}</p>
-                </div>
-                <div class="flex items-center gap-3 shrink-0">
-                  <span class="font-bold text-emerald-700 text-sm">${fmtGramos(d.grams)}</span>
-                  <button class="admin-only text-red-500 hover:bg-red-50 p-1.5 rounded" data-del-delivery="${d.id}" title="Eliminar">
-                    <i data-lucide="trash-2" class="w-4 h-4"></i>
-                  </button>
-                </div>
-              </div>`;
-            }).join('')}
-          </div>
-        </div>`;
-      }).join('');
-
-      if (window.lucide) window.lucide.createIcons();
-    }
-
-    // -----------------------------------------------------------------
-    // MEMBERS
-    // -----------------------------------------------------------------
-    function cedulaVisible() {
-      return localStorage.getItem('cedula_visible') === '1';
-    }
-
-    function applyCedulaVisibility() {
-      const show = cedulaVisible();
-      qsa('.cedula-col').forEach(el => el.classList.toggle('hidden', !show));
-      const btn = $('toggleCedulaBtn');
-      if (btn) {
-        btn.innerHTML = show
-          ? '<i data-lucide="eye" class="w-3.5 h-3.5"></i><span>Ocultar cédulas</span>'
-          : '<i data-lucide="eye-off" class="w-3.5 h-3.5"></i><span>Mostrar cédulas</span>';
-        if (window.lucide) window.lucide.createIcons();
-      }
-    }
-
-    function renderMembers() {
-      const q = ($('searchMember')?.value || '').toLowerCase().trim();
-      const show = cedulaVisible();
-      const yearNow = new Date().getFullYear();
-      const porSocio = {};
-      deliveries.forEach(d => {
-        if (String(d.date || '').startsWith(String(yearNow))) {
-          porSocio[d.memberId] = (porSocio[d.memberId] || 0) + (Number(d.grams) || 0);
-        }
-      });
-
-      const filtered = members.filter(m => {
-        if (!q) return true;
-        return String(m.name || '').toLowerCase().includes(q)
-          || String(m.role || '').toLowerCase().includes(q)
-          || String(m.status || '').toLowerCase().includes(q);
-      });
-
-      const tbody = $('membersTableBody');
-      if (!filtered.length) {
-        tbody.innerHTML = '<tr><td colspan="8" class="py-6 text-center text-slate-400 text-sm">Sin socios.</td></tr>';
-        return;
-      }
-
-      tbody.innerHTML = filtered.map(m => {
-        const hist = porSocio[m.id] || 0;
-        const pct = Math.min(100, (hist / CONFIG.limites.cupoAnualGramos) * 100);
-        const cedula = show ? (m.cedula || '—') : '••••••';
-        const statusColor = m.status === 'Miembro Activo'
-          ? 'bg-emerald-100 text-emerald-700'
-          : (m.status === 'Pendiente de Aprobación' ? 'bg-amber-100 text-amber-700' : 'bg-slate-100 text-slate-600');
-        return `<tr>
-          <td class="py-3 px-4 font-medium text-slate-800">${escapeHtml(m.name || '—')}</td>
-          <td class="py-3 px-4 cedula-col ${show ? '' : 'hidden'} text-slate-600 text-sm">${escapeHtml(cedula)}</td>
-          <td class="py-3 px-4"><span class="text-[11px] font-semibold px-2 py-0.5 rounded-full ${statusColor}">${escapeHtml(m.status || '—')}</span></td>
-          <td class="py-3 px-4 text-slate-600 text-sm">${fmtDate(m.date)}</td>
-          <td class="py-3 px-4 text-center text-slate-600 text-sm">${escapeHtml(m.founder || 'No')}</td>
-          <td class="py-3 px-4 text-slate-600 text-sm">${escapeHtml(m.role || '—')}</td>
-          <td class="py-3 px-4 text-center">
-            <div class="text-xs font-semibold text-slate-700">${fmtGramos(hist)}</div>
-            <div class="w-20 bg-slate-100 rounded h-1.5 mt-1 mx-auto overflow-hidden">
-              <div class="h-full ${pct >= 80 ? 'bg-amber-500' : 'bg-emerald-500'}" style="width:${pct}%"></div>
-            </div>
-          </td>
-          <td class="py-3 px-4 text-right">
-            <button class="admin-only text-slate-500 hover:bg-slate-100 p-1.5 rounded" data-edit-member="${m.id}" title="Editar">
-              <i data-lucide="pencil" class="w-4 h-4"></i>
-            </button>
-            <button class="admin-only text-red-500 hover:bg-red-50 p-1.5 rounded" data-del-member="${m.id}" title="Eliminar">
-              <i data-lucide="trash-2" class="w-4 h-4"></i>
-            </button>
-          </td>
-        </tr>`;
-      }).join('');
-
-      if (window.lucide) window.lucide.createIcons();
-    }
-
-    // -----------------------------------------------------------------
-    // GROW LOTS
-    // -----------------------------------------------------------------
-    function renderGrowLots() {
-      const q = ($('searchGrow')?.value || '').toLowerCase().trim();
-      const activos = plantLots.filter(l => !l.harvested);
-      const totalPlantas = activos.reduce((s, l) => s + (Number(l.plantCount) || 0), 0);
-      const estTotal = plantLots.reduce((s, l) => s + ((Number(l.estYieldPerPlant) || 0) * (Number(l.plantCount) || 0)), 0);
-
-      const cosechado = harvests.reduce((s, h) => s + (Number(h.grams) || 0), 0);
-      const retirado = deliveries.reduce((s, d) => s + (Number(d.grams) || 0), 0);
-      const stock = Math.max(0, cosechado - retirado);
-
-      $('kpi-grow-total-plants').textContent = `${totalPlantas} plantas`;
-      $('kpi-grow-active-lots').textContent = `${activos.length} lotes`;
-      $('kpi-grow-est-yield').textContent = fmtGramos(estTotal);
-      $('kpi-grow-stock').textContent = fmtGramos(stock);
-
-      const warnEl = $('stockLowWarning');
-      warnEl.classList.toggle('hidden', stock >= CONFIG.limites.stockBajoUmbral);
-
-      const filtered = plantLots.filter(l => {
-        if (!q) return true;
-        return String(l.genetics || '').toLowerCase().includes(q)
-          || String(l.roomDesc || '').toLowerCase().includes(q)
-          || String(l.manager || '').toLowerCase().includes(q)
-          || String(l.phase || '').toLowerCase().includes(q);
-      });
-
-      const tbody = $('growTableBody');
-      if (!filtered.length) {
-        tbody.innerHTML = '<tr><td colspan="8" class="py-6 text-center text-slate-400 text-sm">Sin lotes.</td></tr>';
-        return;
-      }
-      tbody.innerHTML = filtered.map(l => {
-        const est = (Number(l.estYieldPerPlant) || 0) * (Number(l.plantCount) || 0);
-        const real = l.harvested ? Number(l.harvestedGrams) || 0 : null;
-        const yieldTxt = l.harvested
-          ? `${fmtGramos(real)} <span class="text-[10px] text-slate-400">(real)</span>`
-          : `${fmtGramos(est)} <span class="text-[10px] text-slate-400">(est.)</span>`;
-        return `<tr>
-          <td class="py-3 px-4 font-medium text-slate-800">${escapeHtml(l.genetics || '—')}</td>
-          <td class="py-3 px-4 text-center font-bold text-green-800">${l.plantCount || 0}</td>
-          <td class="py-3 px-4"><span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-green-100 text-green-700">${escapeHtml(l.phase || '—')}</span></td>
-          <td class="py-3 px-4 text-slate-600 text-sm">${fmtDate(l.sowDate)}</td>
-          <td class="py-3 px-4 text-slate-600 text-sm">${escapeHtml(l.roomDesc || '—')}</td>
-          <td class="py-3 px-4 text-slate-600 text-sm">${escapeHtml(l.manager || '—')}</td>
-          <td class="py-3 px-4 text-right text-slate-700 text-sm font-semibold">${yieldTxt}</td>
-          <td class="py-3 px-4 text-right">
-            <button class="admin-only text-slate-500 hover:bg-slate-100 p-1.5 rounded" data-edit-plant="${l.id}" title="Editar">
-              <i data-lucide="pencil" class="w-4 h-4"></i>
-            </button>
-            <button class="admin-only text-red-500 hover:bg-red-50 p-1.5 rounded" data-del-plant="${l.id}" title="Eliminar">
-              <i data-lucide="trash-2" class="w-4 h-4"></i>
-            </button>
-          </td>
-        </tr>`;
-      }).join('');
-      if (window.lucide) window.lucide.createIcons();
-    }
-
-    // -----------------------------------------------------------------
-    // HARVESTS
-    // -----------------------------------------------------------------
-    function renderHarvests() {
-      const tbody = $('harvestsTableBody');
-      if (!harvests.length) {
-        tbody.innerHTML = '<tr><td colspan="5" class="py-6 text-center text-slate-400 text-sm">Sin cosechas.</td></tr>';
-        return;
-      }
-      const sorted = [...harvests].sort((a, b) => String(b.date).localeCompare(String(a.date)));
-      tbody.innerHTML = sorted.map(h => `
-        <tr>
-          <td class="py-3 px-4 text-slate-600 text-sm">${fmtDate(h.date)}</td>
-          <td class="py-3 px-4 font-medium text-slate-800">${escapeHtml(h.genetics || '—')}</td>
-          <td class="py-3 px-4 text-right font-bold text-teal-700">${fmtGramos(h.grams)}</td>
-          <td class="py-3 px-4 text-slate-500 text-sm">${escapeHtml(h.notes || '—')}</td>
-          <td class="py-3 px-4 text-right">
-            <button class="admin-only text-slate-500 hover:bg-slate-100 p-1.5 rounded" data-edit-harvest="${h.id}" title="Editar">
-              <i data-lucide="pencil" class="w-4 h-4"></i>
-            </button>
-            <button class="admin-only text-red-500 hover:bg-red-50 p-1.5 rounded" data-del-harvest="${h.id}" title="Eliminar">
-              <i data-lucide="trash-2" class="w-4 h-4"></i>
-            </button>
-          </td>
-        </tr>`).join('');
-      if (window.lucide) window.lucide.createIcons();
-    }
-
-    // -----------------------------------------------------------------
-    // STOCK DURATION
-    // -----------------------------------------------------------------
-    function renderStockDuration() {
-      const cosechado = harvests.reduce((s, h) => s + (Number(h.grams) || 0), 0);
-      const retirado = deliveries.reduce((s, d) => s + (Number(d.grams) || 0), 0);
-      const stock = Math.max(0, cosechado - retirado);
-
-      $('stockDuration-currentStock').textContent = fmtGramos(stock);
-
-      // Consumo promedio últimos 30 días
-      const hoy = new Date();
-      const hace30 = new Date(hoy.getTime() - 30 * 24 * 60 * 60 * 1000);
-      const hace30Str = hace30.toISOString().slice(0, 10);
-      const ult30 = deliveries.filter(d => String(d.date) >= hace30Str);
-      const total30 = ult30.reduce((s, d) => s + (Number(d.grams) || 0), 0);
-      const avg = total30 / 30;
-
-      $('stockDuration-avgConsumption').textContent = avg > 0 ? `${avg.toFixed(2)} g/día` : '— g/día';
-
-      if (avg > 0) {
-        const dias = Math.floor(stock / avg);
-        $('stockDuration-estimatedDays').textContent = `${dias} días`;
-      } else {
-        $('stockDuration-estimatedDays').textContent = '— días';
-      }
-    }
-
-    function calcularPlanRacionamiento() {
-      const dias = parseInt($('stockDuration-targetDays').value, 10);
-      if (!dias || dias <= 0) {
-        toast('Ingresá una cantidad de días válida.', 'warn');
-        return;
-      }
-      const cosechado = harvests.reduce((s, h) => s + (Number(h.grams) || 0), 0);
-      const retirado = deliveries.reduce((s, d) => s + (Number(d.grams) || 0), 0);
-      const stock = Math.max(0, cosechado - retirado);
-      const sociosActivos = members.filter(m => m.status === 'Miembro Activo').length || 1;
-      const cupoDiarioTotal = stock / dias;
-      const cupoDiarioPorSocio = cupoDiarioTotal / sociosActivos;
-      const cupoMensualPorSocio = cupoDiarioPorSocio * 30;
-
-      const res = $('stockDuration-planResult');
-      res.classList.remove('hidden');
-      res.innerHTML = `
-        <div class="bg-amber-50 border border-amber-200 rounded-lg p-4 space-y-2 text-sm">
-          <p class="text-amber-900"><strong>Stock:</strong> ${fmtGramos(stock)} · <strong>Días:</strong> ${dias} · <strong>Socios activos:</strong> ${sociosActivos}</p>
-          <p class="text-amber-900"><strong>Ración diaria total:</strong> ${cupoDiarioTotal.toFixed(2)} g/día</p>
-          <p class="text-amber-900"><strong>Ración diaria por socio:</strong> ${cupoDiarioPorSocio.toFixed(2)} g/día</p>
-          <p class="text-amber-900"><strong>Equivalente mensual por socio:</strong> ${cupoMensualPorSocio.toFixed(1)} g/mes</p>
-        </div>`;
-    }
-
-    // -----------------------------------------------------------------
-    // GENETICS LIBRARY
-    // -----------------------------------------------------------------
-    function renderGeneticsLibrary() {
-      const grid = $('geneticsLibraryGrid');
-      if (!genetics.length) {
-        grid.innerHTML = '<p class="text-sm text-slate-400 text-center py-6 col-span-full">Sin genéticas registradas.</p>';
-        return;
-      }
-      grid.innerHTML = genetics.map(g => {
-        const links = [];
-        if (g.urlCannaConnection) links.push(`<a href="${escapeHtml(g.urlCannaConnection)}" target="_blank" rel="noopener" class="text-emerald-700 hover:underline text-xs">CannaConnection ↗</a>`);
-        if (g.urlSeedFinder) links.push(`<a href="${escapeHtml(g.urlSeedFinder)}" target="_blank" rel="noopener" class="text-emerald-700 hover:underline text-xs">SeedFinder ↗</a>`);
-        return `<div class="bg-white rounded-xl border border-emerald-200 shadow-sm p-4 space-y-2">
-          <div class="flex items-start justify-between gap-2">
-            <h4 class="font-bold text-emerald-900 text-sm">${escapeHtml(g.name || '—')}</h4>
-            <div class="flex gap-1 shrink-0">
-              <button class="admin-only text-slate-500 hover:bg-slate-100 p-1 rounded" data-edit-genetics="${g.id}"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
-              <button class="admin-only text-red-500 hover:bg-red-50 p-1 rounded" data-del-genetics="${g.id}"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
-            </div>
-          </div>
-          <div class="flex flex-wrap gap-1.5 text-[10px]">
-            ${g.dominance ? `<span class="bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded-full font-semibold">${escapeHtml(g.dominance)}</span>` : ''}
-            ${g.floweringDays ? `<span class="bg-slate-100 text-slate-700 px-2 py-0.5 rounded-full font-semibold">${g.floweringDays} días</span>` : ''}
-          </div>
-          ${g.notes ? `<p class="text-xs text-slate-600 line-clamp-3">${escapeHtml(g.notes)}</p>` : ''}
-          ${links.length ? `<div class="flex gap-3 pt-1">${links.join('')}</div>` : ''}
-        </div>`;
-      }).join('');
-      if (window.lucide) window.lucide.createIcons();
-    }
-
-    // -----------------------------------------------------------------
-    // LIBRARY
-    // -----------------------------------------------------------------
-    function renderLibrary() {
-      const q = ($('searchLibrary')?.value || '').toLowerCase().trim();
-      const cat = $('filterLibraryCategory')?.value || '';
-      const filtered = libraryDocs.filter(d => {
-        if (cat && d.category !== cat) return false;
-        if (!q) return true;
-        return String(d.title || '').toLowerCase().includes(q)
-          || String(d.description || '').toLowerCase().includes(q);
-      });
-      const grid = $('libraryGrid');
-      if (!filtered.length) {
-        grid.innerHTML = '<p class="text-sm text-slate-400 text-center py-6 col-span-full">Sin documentos.</p>';
-        return;
-      }
-      grid.innerHTML = filtered.map(d => `
-        <div class="bg-white rounded-xl border border-indigo-200 shadow-sm p-4 flex flex-col gap-2">
-          <div class="flex items-start justify-between gap-2">
-            <div class="min-w-0">
-              <h4 class="font-bold text-slate-800 text-sm truncate">${escapeHtml(d.title || '—')}</h4>
-              <p class="text-[11px] text-indigo-600 font-semibold">${escapeHtml(d.category || '—')}</p>
-            </div>
-            <i data-lucide="file-text" class="w-5 h-5 text-indigo-400 shrink-0"></i>
-          </div>
-          ${d.description ? `<p class="text-xs text-slate-600 line-clamp-3">${escapeHtml(d.description)}</p>` : ''}
-          <div class="text-[11px] text-slate-400">
-            ${d.fileSize ? `${(d.fileSize / 1024 / 1024).toFixed(2)} MB` : ''}
-            ${d.uploadedAt ? ` · ${fmtDate(d.uploadedAt.slice(0, 10))}` : ''}
-            · ${d.downloadCount || 0} descargas
-          </div>
-          <div class="flex items-center gap-2 pt-1 mt-auto">
-            <button class="text-indigo-700 hover:bg-indigo-50 text-xs font-semibold px-2 py-1 rounded flex items-center gap-1" data-dl-library="${d.id}">
-              <i data-lucide="download" class="w-3.5 h-3.5"></i> Descargar
-            </button>
-            <button class="admin-only text-slate-500 hover:bg-slate-100 p-1 rounded" data-edit-library="${d.id}"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
-            <button class="admin-only text-red-500 hover:bg-red-50 p-1 rounded" data-del-library="${d.id}"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
-          </div>
-        </div>
-      `).join('');
-      if (window.lucide) window.lucide.createIcons();
-    }
-
-    // -----------------------------------------------------------------
-    // CHARTS
-    // -----------------------------------------------------------------
-    function renderCharts() {
-      // Grams by date
-      const byDate = {};
-      deliveries.forEach(d => {
-        const k = d.date || 'sin-fecha';
-        byDate[k] = (byDate[k] || 0) + (Number(d.grams) || 0);
-      });
-      const labels = Object.keys(byDate).sort();
-      const data = labels.map(k => byDate[k]);
-
-      if (chartGramsByDate) chartGramsByDate.destroy();
-      const ctx = $('chartGramsByDate');
-      if (ctx) {
-        chartGramsByDate = new Chart(ctx, {
-          type: 'bar',
-          data: {
-            labels,
-            datasets: [{
-              label: 'Gramos',
-              data,
-              backgroundColor: 'rgba(5, 150, 105, 0.7)',
-              borderColor: 'rgb(5, 150, 105)',
-              borderWidth: 1,
-            }],
-          },
-          options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            plugins: { legend: { display: false } },
-            scales: { y: { beginAtZero: true } },
-          },
-        });
-      }
-
-      // Top 5 members
-      const porSocio = {};
-      deliveries.forEach(d => {
-        const k = d.memberId;
-        porSocio[k] = (porSocio[k] || 0) + (Number(d.grams) || 0);
-      });
-      const top = Object.entries(porSocio)
-        .sort((a, b) => b[1] - a[1])
-        .slice(0, 5)
-        .map(([mid, g]) => {
-          const m = members.find(x => x.id === mid);
-          return { name: m?.name || '—', g };
-        });
-
-      if (chartTopMembers) chartTopMembers.destroy();
-      const ctx2 = $('chartTopMembers');
-      if (ctx2) {
-        chartTopMembers = new Chart(ctx2, {
-          type: 'bar',
-          data: {
-            labels: top.map(t => t.name),
-            datasets: [{
-              label: 'Gramos',
-              data: top.map(t => t.g),
-              backgroundColor: 'rgba(16, 185, 129, 0.7)',
-              borderColor: 'rgb(16, 185, 129)',
-              borderWidth: 1,
-            }],
-          },
-          options: {
-            indexAxis: 'y',
-            responsive: true,
-            maintainAspectRatio: false,
-            plugins: { legend: { display: false } },
-            scales: { x: { beginAtZero: true } },
-          },
-        });
-      }
-    }
-
-    // -----------------------------------------------------------------
-    // TABS
-    // -----------------------------------------------------------------
-    function switchTab(tabId) {
-      qsa('.tab-content').forEach(s => s.classList.toggle('hidden', s.id !== tabId));
-      qsa('.tab-btn').forEach(b => {
-        const isActive = b.dataset.tab === tabId;
-        b.classList.toggle('tab-active', isActive && tabId !== 'growTab');
-        b.classList.toggle('tab-grow-active', isActive && tabId === 'growTab');
-        if (!isActive) {
-          b.classList.remove('tab-active', 'tab-grow-active');
-        }
-      });
-      if (tabId === 'statsTab') {
-        // Chart.js necesita que el canvas sea visible para medir
-        setTimeout(renderCharts, 50);
-      }
-    }
-
-    // -----------------------------------------------------------------
-    // MODALES — apertura/cierre
-    // -----------------------------------------------------------------
-    function openModal(id) { $(id).classList.remove('hidden'); }
-    function closeModal(id) { $(id).classList.add('hidden'); }
-
-    document.addEventListener('click', (e) => {
-      const target = e.target.closest('[data-close]');
-      if (target) {
-        closeModal(target.dataset.close);
+    const cupoList = $('home-quota-list');
+    const yearNow = new Date().getFullYear();
+    const porSocio = {};
+    deliveries.forEach(d => {
+      if (String(d.date || '').startsWith(String(yearNow))) {
+        porSocio[d.memberId] = (porSocio[d.memberId] || 0) + (Number(d.grams) || 0);
       }
     });
-
-    // -----------------------------------------------------------------
-    // MEMBER CRUD
-    // -----------------------------------------------------------------
-    function fillSelects() {
-      const estadoSel = $('memberStatus');
-      estadoSel.innerHTML = CONFIG.estadosSocio.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
-
-      const faseSel = $('plantPhase');
-      faseSel.innerHTML = CONFIG.fasesCultivo.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
-
-      const domSel = $('geneticsDominance');
-      domSel.innerHTML = CONFIG.dominancias.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
+    const cerca = Object.entries(porSocio)
+      .filter(([, g]) => g >= CONFIG.limites.cupoAnualGramos * 0.8)
+      .sort((a, b) => b[1] - a[1]);
+    if (!cerca.length) {
+      cupoList.innerHTML = '<p class="text-xs text-slate-400">Ninguno cerca del cupo.</p>';
+    } else {
+      cupoList.innerHTML = cerca.map(([mid, g]) => {
+        const m = members.find(x => x.id === mid);
+        return `<div class="flex items-center justify-between text-xs bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">
+          <span class="font-medium text-amber-900">${escapeHtml(m?.name || '—')}</span>
+          <span class="font-bold text-amber-700">${fmtGramos(g)} / ${fmtGramos(CONFIG.limites.cupoAnualGramos)}</span>
+        </div>`;
+      }).join('');
     }
-
-    function openMemberModal(id = null) {
-      $('memberForm').reset();
-      $('memberEditId').value = '';
-      if (id) {
-        const m = members.find(x => x.id === id);
-        if (!m) return;
-        $('memberEditId').value = m.id;
-        $('memberName').value = m.name || '';
-        $('memberCedula').value = m.cedula || '';
-        $('memberStatus').value = m.status || CONFIG.estadosSocio[0];
-        $('memberDate').value = m.date || '';
-        $('memberFounder').value = m.founder || 'No';
-        $('memberRole').value = m.role || '';
-        $('memberModalTitle').textContent = 'Editar Socio';
-      } else {
-        $('memberDate').value = new Date().toISOString().slice(0, 10);
-        $('memberModalTitle').textContent = 'Agregar Socio';
-      }
-      openModal('memberModal');
+    const pend = members.filter(m => m.status === 'Pendiente de Aprobación');
+    const pendEl = $('home-pending-list');
+    if (!pend.length) {
+      pendEl.innerHTML = '<p class="text-xs text-slate-400">Sin pendientes.</p>';
+    } else {
+      pendEl.innerHTML = pend.map(m => `
+        <div class="flex items-center justify-between text-xs bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5">
+          <span class="font-medium text-slate-700">${escapeHtml(m.name || '—')}</span>
+          <span class="text-slate-400">${fmtDate(m.date)}</span>
+        </div>
+      `).join('');
     }
-
-    async function saveMember(e) {
-      e.preventDefault();
-      const id = $('memberEditId').value;
-      const payload = {
-        name: $('memberName').value.trim(),
-        cedula: $('memberCedula').value.trim() || null,
-        status: $('memberStatus').value,
-        date: $('memberDate').value || null,
-        founder: $('memberFounder').value,
-        role: $('memberRole').value.trim() || null,
-      };
-      try {
-        if (id) {
-          const updated = await apiFetch(`/api/members/${id}`, {
-            method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload),
-          });
-          const idx = members.findIndex(m => m.id === id);
-          if (idx >= 0) members[idx] = updated;
-          toast('Socio actualizado', 'ok');
-        } else {
-          const created = await apiFetch('/api/members', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload),
-          });
-          members.push(created);
-          toast('Socio creado', 'ok');
-        }
-        closeModal('memberModal');
-        renderAll();
-      } catch (err) {
-        toast('Error: ' + err.message, 'error');
-      }
+    const ultimos = [...deliveries].sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 5);
+    const recentEl = $('home-recent-deliveries');
+    if (!ultimos.length) {
+      recentEl.innerHTML = '<p class="p-4 text-xs text-slate-400">Sin retiros registrados.</p>';
+    } else {
+      recentEl.innerHTML = ultimos.map(d => {
+        const m = members.find(x => x.id === d.memberId);
+        const mName = d.memberName || m?.name || '—';
+        return `<div class="flex items-center justify-between px-4 py-3">
+          <div>
+            <p class="font-medium text-slate-800 text-sm">${escapeHtml(mName)}</p>
+            <p class="text-xs text-slate-500">${fmtDate(d.date)} · ${escapeHtml(d.species || '—')}</p>
+          </div>
+          <span class="font-bold text-emerald-700 text-sm">${fmtGramos(d.grams)}</span>
+        </div>`;
+      }).join('');
     }
+  }
 
-    async function deleteMember(id) {
-      if (!confirm('¿Eliminar socio? Se borrarán sus retiros asociados.')) return;
-      try {
-        await apiFetch(`/api/members/${id}`, { method: 'DELETE' });
-        members = members.filter(m => m.id !== id);
-        deliveries = deliveries.filter(d => d.memberId !== id);
-        toast('Socio eliminado', 'ok');
-        renderAll();
-      } catch (err) {
-        toast('Error: ' + err.message, 'error');
-      }
+  function renderDeliveries() {
+    const q = ($('searchDelivery')?.value || '').toLowerCase().trim();
+    const sorted = [...deliveries].sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    const filtered = sorted.filter(d => {
+      if (!q) return true;
+      const m = members.find(x => x.id === d.memberId);
+      const mName = (d.memberName || m?.name || '').toLowerCase();
+      return String(d.date || '').toLowerCase().includes(q) || mName.includes(q);
+    });
+    const cont = $('deliveriesContainer');
+    if (!filtered.length) {
+      cont.innerHTML = '<p class="text-sm text-slate-400 text-center py-6">Sin resultados.</p>';
+      return;
     }
+    const byDate = {};
+    filtered.forEach(d => {
+      const key = d.date || 'sin-fecha';
+      (byDate[key] = byDate[key] || []).push(d);
+    });
+    cont.innerHTML = Object.entries(byDate).map(([date, arr]) => {
+      const total = arr.reduce((s, d) => s + (Number(d.grams) || 0), 0);
+      return `<div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="px-4 py-3 bg-slate-50 border-b border-slate-100 flex items-center justify-between">
+          <span class="font-semibold text-sm text-slate-700">${fmtDate(date)}</span>
+          <span class="text-xs text-slate-500">${arr.length} retiros · ${fmtGramos(total)}</span>
+        </div>
+        <div class="divide-y divide-slate-100">
+          ${arr.map(d => {
+            const m = members.find(x => x.id === d.memberId);
+            const mName = d.memberName || m?.name || '—';
+            return `<div class="flex items-center justify-between px-4 py-3">
+              <div class="min-w-0 flex-1">
+                <p class="font-medium text-slate-800 text-sm truncate">${escapeHtml(mName)}</p>
+                <p class="text-xs text-slate-500">${escapeHtml(d.species || '—')}</p>
+              </div>
+              <div class="flex items-center gap-3 shrink-0">
+                <span class="font-bold text-emerald-700 text-sm">${fmtGramos(d.grams)}</span>
+                <button class="admin-only text-red-500 hover:bg-red-50 p-1.5 rounded" data-del-delivery="${d.id}" title="Eliminar">
+                  <i data-lucide="trash-2" class="w-4 h-4"></i>
+                </button>
+              </div>
+            </div>`;
+          }).join('')}
+        </div>
+      </div>`;
+    }).join('');
+    if (window.lucide) window.lucide.createIcons();
+  }
 
-    // -----------------------------------------------------------------
-    // DELIVERY BULK
-    // -----------------------------------------------------------------
-    function addDeliveryRow() {
-      const container = $('deliveryBulkRows');
-      const idx = container.children.length;
-      const row = document.createElement('div');
-      row.className = 'grid grid-cols-1 sm:grid-cols-12 gap-2 items-end';
-      const memberOpts = members
-        .filter(m => m.status === 'Miembro Activo' || m.status === 'Pendiente de Aprobación')
-        .map(m => `<option value="${m.id}">${escapeHtml(m.name)}</option>`).join('');
-      const speciesOpts = CONFIG.especies.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
-      row.innerHTML = `
-        <div class="sm:col-span-5">
-          <label class="block text-[10px] font-semibold text-slate-500 uppercase mb-1">Socio</label>
-          <select class="bulk-member w-full px-2 py-1.5 border border-slate-300 rounded-lg text-sm">
-            <option value="">— Elegir —</option>${memberOpts}
-          </select>
-        </div>
-        <div class="sm:col-span-3">
-          <label class="block text-[10px] font-semibold text-slate-500 uppercase mb-1">Especie</label>
-          <select class="bulk-species w-full px-2 py-1.5 border border-slate-300 rounded-lg text-sm">${speciesOpts}</select>
-        </div>
-        <div class="sm:col-span-3">
-          <label class="block text-[10px] font-semibold text-slate-500 uppercase mb-1">Gramos</label>
-          <input type="number" class="bulk-grams w-full px-2 py-1.5 border border-slate-300 rounded-lg text-sm" min="0" step="0.1" placeholder="20">
-        </div>
-        <div class="sm:col-span-1 flex justify-end">
-          <button type="button" class="btn-remove-row text-red-500 hover:bg-red-50 p-1.5 rounded" title="Quitar fila">
-            <i data-lucide="x" class="w-4 h-4"></i>
-          </button>
-        </div>
-      `;
-      container.appendChild(row);
+  function cedulaVisible() {
+    return localStorage.getItem('cedula_visible') === '1';
+  }
+
+  function applyCedulaVisibility() {
+    const show = cedulaVisible();
+    qsa('.cedula-col').forEach(el => el.classList.toggle('hidden', !show));
+    const btn = $('toggleCedulaBtn');
+    if (btn) {
+      btn.innerHTML = show
+        ? '<i data-lucide="eye" class="w-3.5 h-3.5"></i><span>Ocultar cédulas</span>'
+        : '<i data-lucide="eye-off" class="w-3.5 h-3.5"></i><span>Mostrar cédulas</span>';
       if (window.lucide) window.lucide.createIcons();
     }
+  }
 
-    function openDeliveryModal() {
-      $('deliveryBulkForm').reset();
-      $('deliveryBulkRows').innerHTML = '';
-      $('deliveryBulkDate').value = new Date().toISOString().slice(0, 10);
-      addDeliveryRow();
-      openModal('deliveryModal');
+  function renderMembers() {
+    const q = ($('searchMember')?.value || '').toLowerCase().trim();
+    const show = cedulaVisible();
+    const yearNow = new Date().getFullYear();
+    const porSocio = {};
+    deliveries.forEach(d => {
+      if (String(d.date || '').startsWith(String(yearNow))) {
+        porSocio[d.memberId] = (porSocio[d.memberId] || 0) + (Number(d.grams) || 0);
+      }
+    });
+    const filtered = members.filter(m => {
+      if (!q) return true;
+      return String(m.name || '').toLowerCase().includes(q)
+        || String(m.role || '').toLowerCase().includes(q)
+        || String(m.status || '').toLowerCase().includes(q);
+    });
+    const tbody = $('membersTableBody');
+    if (!filtered.length) {
+      tbody.innerHTML = '<tr><td colspan="8" class="py-6 text-center text-slate-400 text-sm">Sin socios.</td></tr>';
+      return;
     }
+    tbody.innerHTML = filtered.map(m => {
+      const hist = porSocio[m.id] || 0;
+      const pct = Math.min(100, (hist / CONFIG.limites.cupoAnualGramos) * 100);
+      const cedula = show ? (m.cedula || '—') : '••••••';
+      const statusColor = m.status === 'Miembro Activo'
+        ? 'bg-emerald-100 text-emerald-700'
+        : (m.status === 'Pendiente de Aprobación' ? 'bg-amber-100 text-amber-700' : 'bg-slate-100 text-slate-600');
+      return `<tr>
+        <td class="py-3 px-4 font-medium text-slate-800">${escapeHtml(m.name || '—')}</td>
+        <td class="py-3 px-4 cedula-col ${show ? '' : 'hidden'} text-slate-600 text-sm">${escapeHtml(cedula)}</td>
+        <td class="py-3 px-4"><span class="text-[11px] font-semibold px-2 py-0.5 rounded-full ${statusColor}">${escapeHtml(m.status || '—')}</span></td>
+        <td class="py-3 px-4 text-slate-600 text-sm">${fmtDate(m.date)}</td>
+        <td class="py-3 px-4 text-center text-slate-600 text-sm">${escapeHtml(m.founder || 'No')}</td>
+        <td class="py-3 px-4 text-slate-600 text-sm">${escapeHtml(m.role || '—')}</td>
+        <td class="py-3 px-4 text-center">
+          <div class="text-xs font-semibold text-slate-700">${fmtGramos(hist)}</div>
+          <div class="w-20 bg-slate-100 rounded h-1.5 mt-1 mx-auto overflow-hidden">
+            <div class="h-full ${pct >= 80 ? 'bg-amber-500' : 'bg-emerald-500'}" style="width:${pct}%"></div>
+          </div>
+        </td>
+        <td class="py-3 px-4 text-right">
+          <button class="admin-only text-slate-500 hover:bg-slate-100 p-1.5 rounded" data-edit-member="${m.id}" title="Editar">
+            <i data-lucide="pencil" class="w-4 h-4"></i>
+          </button>
+          <button class="admin-only text-red-500 hover:bg-red-50 p-1.5 rounded" data-del-member="${m.id}" title="Eliminar">
+            <i data-lucide="trash-2" class="w-4 h-4"></i>
+          </button>
+        </td>
+      </tr>`;
+    }).join('');
+    if (window.lucide) window.lucide.createIcons();
+  }
 
-    async function saveDeliveryBulk(e) {
-      e.preventDefault();
-      const date = $('deliveryBulkDate').value;
-      const rows = qsa('#deliveryBulkRows > div');
-      const payloadDeliveries = [];
-      const errores = [];
+  function renderGrowLots() {
+    const q = ($('searchGrow')?.value || '').toLowerCase().trim();
+    const activos = plantLots.filter(l => !l.harvested);
+    const totalPlantas = activos.reduce((s, l) => s + (Number(l.plantCount) || 0), 0);
+    const estTotal = plantLots.reduce((s, l) => s + ((Number(l.estYieldPerPlant) || 0) * (Number(l.plantCount) || 0)), 0);
+    const cosechado = harvests.reduce((s, h) => s + (Number(h.grams) || 0), 0);
+    const retirado = deliveries.reduce((s, d) => s + (Number(d.grams) || 0), 0);
+    const stock = Math.max(0, cosechado - retirado);
+    $('kpi-grow-total-plants').textContent = `${totalPlantas} plantas`;
+    $('kpi-grow-active-lots').textContent = `${activos.length} lotes`;
+    $('kpi-grow-est-yield').textContent = fmtGramos(estTotal);
+    $('kpi-grow-stock').textContent = fmtGramos(stock);
+    const warnEl = $('stockLowWarning');
+    warnEl.classList.toggle('hidden', stock >= CONFIG.limites.stockBajoUmbral);
+    const filtered = plantLots.filter(l => {
+      if (!q) return true;
+      return String(l.genetics || '').toLowerCase().includes(q)
+        || String(l.roomDesc || '').toLowerCase().includes(q)
+        || String(l.manager || '').toLowerCase().includes(q)
+        || String(l.phase || '').toLowerCase().includes(q);
+    });
+    const tbody = $('growTableBody');
+    if (!filtered.length) {
+      tbody.innerHTML = '<tr><td colspan="8" class="py-6 text-center text-slate-400 text-sm">Sin lotes.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = filtered.map(l => {
+      const est = (Number(l.estYieldPerPlant) || 0) * (Number(l.plantCount) || 0);
+      const real = l.harvested ? Number(l.harvestedGrams) || 0 : null;
+      const yieldTxt = l.harvested
+        ? `${fmtGramos(real)} <span class="text-[10px] text-slate-400">(real)</span>`
+        : `${fmtGramos(est)} <span class="text-[10px] text-slate-400">(est.)</span>`;
+      return `<tr>
+        <td class="py-3 px-4 font-medium text-slate-800">${escapeHtml(l.genetics || '—')}</td>
+        <td class="py-3 px-4 text-center font-bold text-green-800">${l.plantCount || 0}</td>
+        <td class="py-3 px-4"><span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-green-100 text-green-700">${escapeHtml(l.phase || '—')}</span></td>
+        <td class="py-3 px-4 text-slate-600 text-sm">${fmtDate(l.sowDate)}</td>
+        <td class="py-3 px-4 text-slate-600 text-sm">${escapeHtml(l.roomDesc || '—')}</td>
+        <td class="py-3 px-4 text-slate-600 text-sm">${escapeHtml(l.manager || '—')}</td>
+        <td class="py-3 px-4 text-right text-slate-700 text-sm font-semibold">${yieldTxt}</td>
+        <td class="py-3 px-4 text-right">
+          <button class="admin-only text-slate-500 hover:bg-slate-100 p-1.5 rounded" data-edit-plant="${l.id}" title="Editar">
+            <i data-lucide="pencil" class="w-4 h-4"></i>
+          </button>
+          <button class="admin-only text-red-500 hover:bg-red-50 p-1.5 rounded" data-del-plant="${l.id}" title="Eliminar">
+            <i data-lucide="trash-2" class="w-4 h-4"></i>
+          </button>
+        </td>
+      </tr>`;
+    }).join('');
+    if (window.lucide) window.lucide.createIcons();
+  }
 
-      rows.forEach((row, idx) => {
-        const memberId = qs('.bulk-member', row).value;
-        const species = qs('.bulk-species', row).value;
-        const grams = parseFloat(qs('.bulk-grams', row).value);
-        if (!memberId) { errores.push(`Fila ${idx + 1}: falta socio`); return; }
-        if (!species) { errores.push(`Fila ${idx + 1}: falta especie`); return; }
-        if (!(grams > 0)) { errores.push(`Fila ${idx + 1}: gramos inválidos`); return; }
-        payloadDeliveries.push({ memberId, species, grams });
+  function renderHarvests() {
+    const tbody = $('harvestsTableBody');
+    if (!harvests.length) {
+      tbody.innerHTML = '<tr><td colspan="5" class="py-6 text-center text-slate-400 text-sm">Sin cosechas.</td></tr>';
+      return;
+    }
+    const sorted = [...harvests].sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    tbody.innerHTML = sorted.map(h => `
+      <tr>
+        <td class="py-3 px-4 text-slate-600 text-sm">${fmtDate(h.date)}</td>
+        <td class="py-3 px-4 font-medium text-slate-800">${escapeHtml(h.genetics || '—')}</td>
+        <td class="py-3 px-4 text-right font-bold text-teal-700">${fmtGramos(h.grams)}</td>
+        <td class="py-3 px-4 text-slate-500 text-sm">${escapeHtml(h.notes || '—')}</td>
+        <td class="py-3 px-4 text-right">
+          <button class="admin-only text-slate-500 hover:bg-slate-100 p-1.5 rounded" data-edit-harvest="${h.id}" title="Editar">
+            <i data-lucide="pencil" class="w-4 h-4"></i>
+          </button>
+          <button class="admin-only text-red-500 hover:bg-red-50 p-1.5 rounded" data-del-harvest="${h.id}" title="Eliminar">
+            <i data-lucide="trash-2" class="w-4 h-4"></i>
+          </button>
+        </td>
+      </tr>`).join('');
+    if (window.lucide) window.lucide.createIcons();
+  }
+
+  function renderStockDuration() {
+    const cosechado = harvests.reduce((s, h) => s + (Number(h.grams) || 0), 0);
+    const retirado = deliveries.reduce((s, d) => s + (Number(d.grams) || 0), 0);
+    const stock = Math.max(0, cosechado - retirado);
+    $('stockDuration-currentStock').textContent = fmtGramos(stock);
+    const hoy = new Date();
+    const hace30 = new Date(hoy.getTime() - 30 * 24 * 60 * 60 * 1000);
+    const hace30Str = hace30.toISOString().slice(0, 10);
+    const ult30 = deliveries.filter(d => String(d.date) >= hace30Str);
+    const total30 = ult30.reduce((s, d) => s + (Number(d.grams) || 0), 0);
+    const avg = total30 / 30;
+    $('stockDuration-avgConsumption').textContent = avg > 0 ? `${avg.toFixed(2)} g/día` : '— g/día';
+    if (avg > 0) {
+      const dias = Math.floor(stock / avg);
+      $('stockDuration-estimatedDays').textContent = `${dias} días`;
+    } else {
+      $('stockDuration-estimatedDays').textContent = '— días';
+    }
+  }
+
+  function calcularPlanRacionamiento() {
+    const dias = parseInt($('stockDuration-targetDays').value, 10);
+    if (!dias || dias <= 0) {
+      toast('Ingresá una cantidad de días válida.', 'warn');
+      return;
+    }
+    const cosechado = harvests.reduce((s, h) => s + (Number(h.grams) || 0), 0);
+    const retirado = deliveries.reduce((s, d) => s + (Number(d.grams) || 0), 0);
+    const stock = Math.max(0, cosechado - retirado);
+    const sociosActivos = members.filter(m => m.status === 'Miembro Activo').length || 1;
+    const cupoDiarioTotal = stock / dias;
+    const cupoDiarioPorSocio = cupoDiarioTotal / sociosActivos;
+    const cupoMensualPorSocio = cupoDiarioPorSocio * 30;
+    const res = $('stockDuration-planResult');
+    res.classList.remove('hidden');
+    res.innerHTML = `
+      <div class="bg-amber-50 border border-amber-200 rounded-lg p-4 space-y-2 text-sm">
+        <p class="text-amber-900"><strong>Stock:</strong> ${fmtGramos(stock)} · <strong>Días:</strong> ${dias} · <strong>Socios activos:</strong> ${sociosActivos}</p>
+        <p class="text-amber-900"><strong>Ración diaria total:</strong> ${cupoDiarioTotal.toFixed(2)} g/día</p>
+        <p class="text-amber-900"><strong>Ración diaria por socio:</strong> ${cupoDiarioPorSocio.toFixed(2)} g/día</p>
+        <p class="text-amber-900"><strong>Equivalente mensual por socio:</strong> ${cupoMensualPorSocio.toFixed(1)} g/mes</p>
+      </div>`;
+  }
+
+  function renderGeneticsLibrary() {
+    const grid = $('geneticsLibraryGrid');
+    if (!genetics.length) {
+      grid.innerHTML = '<p class="text-sm text-slate-400 text-center py-6 col-span-full">Sin genéticas registradas.</p>';
+      return;
+    }
+    grid.innerHTML = genetics.map(g => {
+      const links = [];
+      if (g.urlCannaConnection) links.push(`<a href="${escapeHtml(g.urlCannaConnection)}" target="_blank" rel="noopener" class="text-emerald-700 hover:underline text-xs">CannaConnection ↗</a>`);
+      if (g.urlSeedFinder) links.push(`<a href="${escapeHtml(g.urlSeedFinder)}" target="_blank" rel="noopener" class="text-emerald-700 hover:underline text-xs">SeedFinder ↗</a>`);
+      return `<div class="bg-white rounded-xl border border-emerald-200 shadow-sm p-4 space-y-2">
+        <div class="flex items-start justify-between gap-2">
+          <h4 class="font-bold text-emerald-900 text-sm">${escapeHtml(g.name || '—')}</h4>
+          <div class="flex gap-1 shrink-0">
+            <button class="admin-only text-slate-500 hover:bg-slate-100 p-1 rounded" data-edit-genetics="${g.id}"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
+            <button class="admin-only text-red-500 hover:bg-red-50 p-1 rounded" data-del-genetics="${g.id}"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+          </div>
+        </div>
+        <div class="flex flex-wrap gap-1.5 text-[10px]">
+          ${g.dominance ? `<span class="bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded-full font-semibold">${escapeHtml(g.dominance)}</span>` : ''}
+          ${g.floweringDays ? `<span class="bg-slate-100 text-slate-700 px-2 py-0.5 rounded-full font-semibold">${g.floweringDays} días</span>` : ''}
+        </div>
+        ${g.notes ? `<p class="text-xs text-slate-600 line-clamp-3">${escapeHtml(g.notes)}</p>` : ''}
+        ${links.length ? `<div class="flex gap-3 pt-1">${links.join('')}</div>` : ''}
+      </div>`;
+    }).join('');
+    if (window.lucide) window.lucide.createIcons();
+  }
+
+  function renderLibrary() {
+    const q = ($('searchLibrary')?.value || '').toLowerCase().trim();
+    const cat = $('filterLibraryCategory')?.value || '';
+    const filtered = libraryDocs.filter(d => {
+      if (cat && d.category !== cat) return false;
+      if (!q) return true;
+      return String(d.title || '').toLowerCase().includes(q)
+        || String(d.description || '').toLowerCase().includes(q);
+    });
+    const grid = $('libraryGrid');
+    if (!filtered.length) {
+      grid.innerHTML = '<p class="text-sm text-slate-400 text-center py-6 col-span-full">Sin documentos.</p>';
+      return;
+    }
+    grid.innerHTML = filtered.map(d => `
+      <div class="bg-white rounded-xl border border-indigo-200 shadow-sm p-4 flex flex-col gap-2">
+        <div class="flex items-start justify-between gap-2">
+          <div class="min-w-0">
+            <h4 class="font-bold text-slate-800 text-sm truncate">${escapeHtml(d.title || '—')}</h4>
+            <p class="text-[11px] text-indigo-600 font-semibold">${escapeHtml(d.category || '—')}</p>
+          </div>
+          <i data-lucide="file-text" class="w-5 h-5 text-indigo-400 shrink-0"></i>
+        </div>
+        ${d.description ? `<p class="text-xs text-slate-600 line-clamp-3">${escapeHtml(d.description)}</p>` : ''}
+        <div class="text-[11px] text-slate-400">
+          ${d.fileSize ? `${(d.fileSize / 1024 / 1024).toFixed(2)} MB` : ''}
+          ${d.uploadedAt ? ` · ${fmtDate(d.uploadedAt.slice(0, 10))}` : ''}
+          · ${d.downloadCount || 0} descargas
+        </div>
+        <div class="flex items-center gap-2 pt-1 mt-auto">
+          <button class="text-indigo-700 hover:bg-indigo-50 text-xs font-semibold px-2 py-1 rounded flex items-center gap-1" data-dl-library="${d.id}">
+            <i data-lucide="download" class="w-3.5 h-3.5"></i> Descargar
+          </button>
+          <button class="admin-only text-slate-500 hover:bg-slate-100 p-1 rounded" data-edit-library="${d.id}"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
+          <button class="admin-only text-red-500 hover:bg-red-50 p-1 rounded" data-del-library="${d.id}"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+        </div>
+      </div>
+    `).join('');
+    if (window.lucide) window.lucide.createIcons();
+  }
+
+  function renderCharts() {
+    const byDate = {};
+    deliveries.forEach(d => {
+      const k = d.date || 'sin-fecha';
+      byDate[k] = (byDate[k] || 0) + (Number(d.grams) || 0);
+    });
+    const labels = Object.keys(byDate).sort();
+    const data = labels.map(k => byDate[k]);
+    if (chartGramsByDate) chartGramsByDate.destroy();
+    const ctx = $('chartGramsByDate');
+    if (ctx) {
+      chartGramsByDate = new Chart(ctx, {
+        type: 'bar',
+        data: { labels, datasets: [{ label: 'Gramos', data, backgroundColor: 'rgba(5, 150, 105, 0.7)', borderColor: 'rgb(5, 150, 105)', borderWidth: 1 }] },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true } } },
       });
+    }
+    const porSocio = {};
+    deliveries.forEach(d => { porSocio[d.memberId] = (porSocio[d.memberId] || 0) + (Number(d.grams) || 0); });
+    const top = Object.entries(porSocio).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([mid, g]) => {
+      const m = members.find(x => x.id === mid);
+      return { name: m?.name || '—', g };
+    });
+    if (chartTopMembers) chartTopMembers.destroy();
+    const ctx2 = $('chartTopMembers');
+    if (ctx2) {
+      chartTopMembers = new Chart(ctx2, {
+        type: 'bar',
+        data: { labels: top.map(t => t.name), datasets: [{ label: 'Gramos', data: top.map(t => t.g), backgroundColor: 'rgba(16, 185, 129, 0.7)', borderColor: 'rgb(16, 185, 129)', borderWidth: 1 }] },
+        options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { beginAtZero: true } } },
+      });
+    }
+  }
 
-      if (errores.length) {
-        toast('Errores: ' + errores.join(' · '), 'error');
-        return;
+  function switchTab(tabId) {
+    qsa('.tab-content').forEach(s => s.classList.toggle('hidden', s.id !== tabId));
+    qsa('.tab-btn').forEach(b => {
+      const isActive = b.dataset.tab === tabId;
+      b.classList.toggle('tab-active', isActive && tabId !== 'growTab');
+      b.classList.toggle('tab-grow-active', isActive && tabId === 'growTab');
+      if (!isActive) {
+        b.classList.remove('tab-active', 'tab-grow-active');
       }
-      if (!payloadDeliveries.length) {
-        toast('Agregá al menos una fila válida.', 'warn');
-        return;
-      }
+    });
+    if (tabId === 'statsTab') {
+      setTimeout(renderCharts, 50);
+    }
+  }
 
-      try {
-        const data = await apiFetch('/api/deliveries/bulk', {
+  function openModal(id) { $(id).classList.remove('hidden'); }
+  function closeModal(id) { $(id).classList.add('hidden'); }
+
+  document.addEventListener('click', (e) => {
+    const target = e.target.closest('[data-close]');
+    if (target) closeModal(target.dataset.close);
+  });
+
+  function fillSelects() {
+    const estadoSel = $('memberStatus');
+    estadoSel.innerHTML = CONFIG.estadosSocio.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
+    const faseSel = $('plantPhase');
+    faseSel.innerHTML = CONFIG.fasesCultivo.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
+    const domSel = $('geneticsDominance');
+    domSel.innerHTML = CONFIG.dominancias.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
+  }
+
+  function openMemberModal(id = null) {
+    $('memberForm').reset();
+    $('memberEditId').value = '';
+    if (id) {
+      const m = members.find(x => x.id === id);
+      if (!m) return;
+      $('memberEditId').value = m.id;
+      $('memberName').value = m.name || '';
+      $('memberCedula').value = m.cedula || '';
+      $('memberStatus').value = m.status || CONFIG.estadosSocio[0];
+      $('memberDate').value = m.date || '';
+      $('memberFounder').value = m.founder || 'No';
+      $('memberRole').value = m.role || '';
+      $('memberModalTitle').textContent = 'Editar Socio';
+    } else {
+      $('memberDate').value = new Date().toISOString().slice(0, 10);
+      $('memberModalTitle').textContent = 'Agregar Socio';
+    }
+    openModal('memberModal');
+  }
+
+  async function saveMember(e) {
+    e.preventDefault();
+    const id = $('memberEditId').value;
+    const payload = {
+      name: $('memberName').value.trim(),
+      cedula: $('memberCedula').value.trim() || null,
+      status: $('memberStatus').value,
+      date: $('memberDate').value || null,
+      founder: $('memberFounder').value,
+      role: $('memberRole').value.trim() || null,
+    };
+    try {
+      if (id) {
+        const updated = await apiFetch(`/api/members/${id}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const idx = members.findIndex(m => m.id === id);
+        if (idx >= 0) members[idx] = updated;
+        toast('Socio actualizado', 'ok');
+      } else {
+        const created = await apiFetch('/api/members', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ date, deliveries: payloadDeliveries }),
+          body: JSON.stringify(payload),
         });
+        members.push(created);
+        toast('Socio creado', 'ok');
+      }
+      closeModal('memberModal');
+      renderAll();
+    } catch (err) {
+      toast('Error: ' + err.message, 'error');
+    }
+  }
 
-        // Reconciliar: el backend devuelve memberName en cada delivery
-        // pero por las dudas resolvemos localmente si faltara.
-        (data.deliveries || []).forEach(d => {
-          const miembro = members.find(m => m.id === d.memberId);
-          deliveries.push({
-            ...d,
-            memberName: d.memberName || miembro?.name || '',
-          });
+  async function deleteMember(id) {
+    if (!confirm('¿Eliminar socio? Se borrarán sus retiros asociados.')) return;
+    try {
+      await apiFetch(`/api/members/${id}`, { method: 'DELETE' });
+      members = members.filter(m => m.id !== id);
+      deliveries = deliveries.filter(d => d.memberId !== id);
+      toast('Socio eliminado', 'ok');
+      renderAll();
+    } catch (err) {
+      toast('Error: ' + err.message, 'error');
+    }
+  }
+
+  function addDeliveryRow() {
+    const container = $('deliveryBulkRows');
+    const row = document.createElement('div');
+    row.className = 'grid grid-cols-1 sm:grid-cols-12 gap-2 items-end';
+    const memberOpts = members
+      .filter(m => m.status === 'Miembro Activo' || m.status === 'Pendiente de Aprobación')
+      .map(m => `<option value="${m.id}">${escapeHtml(m.name)}</option>`).join('');
+    const speciesOpts = CONFIG.especies.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
+    row.innerHTML = `
+      <div class="sm:col-span-5">
+        <label class="block text-[10px] font-semibold text-slate-500 uppercase mb-1">Socio</label>
+        <select class="bulk-member w-full px-2 py-1.5 border border-slate-300 rounded-lg text-sm">
+          <option value="">— Elegir —</option>${memberOpts}
+        </select>
+      </div>
+      <div class="sm:col-span-3">
+        <label class="block text-[10px] font-semibold text-slate-500 uppercase mb-1">Especie</label>
+        <select class="bulk-species w-full px-2 py-1.5 border border-slate-300 rounded-lg text-sm">${speciesOpts}</select>
+      </div>
+      <div class="sm:col-span-3">
+        <label class="block text-[10px] font-semibold text-slate-500 uppercase mb-1">Gramos</label>
+        <input type="number" class="bulk-grams w-full px-2 py-1.5 border border-slate-300 rounded-lg text-sm" min="0" step="0.1" placeholder="20">
+      </div>
+      <div class="sm:col-span-1 flex justify-end">
+        <button type="button" class="btn-remove-row text-red-500 hover:bg-red-50 p-1.5 rounded" title="Quitar fila">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+    `;
+    container.appendChild(row);
+    if (window.lucide) window.lucide.createIcons();
+  }
+
+  function openDeliveryModal() {
+    $('deliveryBulkForm').reset();
+    $('deliveryBulkRows').innerHTML = '';
+    $('deliveryBulkDate').value = new Date().toISOString().slice(0, 10);
+    addDeliveryRow();
+    openModal('deliveryModal');
+  }
+
+  async function saveDeliveryBulk(e) {
+    e.preventDefault();
+    const date = $('deliveryBulkDate').value;
+    const rows = qsa('#deliveryBulkRows > div');
+    const payloadDeliveries = [];
+    const errores = [];
+    rows.forEach((row, idx) => {
+      const memberId = qs('.bulk-member', row).value;
+      const species = qs('.bulk-species', row).value;
+      const grams = parseFloat(qs('.bulk-grams', row).value);
+      if (!memberId) { errores.push(`Fila ${idx + 1}: falta socio`); return; }
+      if (!species) { errores.push(`Fila ${idx + 1}: falta especie`); return; }
+      if (!(grams > 0)) { errores.push(`Fila ${idx + 1}: gramos inválidos`); return; }
+      payloadDeliveries.push({ memberId, species, grams });
+    });
+    if (errores.length) {
+      toast('Errores: ' + errores.join(' · '), 'error');
+      return;
+    }
+    if (!payloadDeliveries.length) {
+      toast('Agregá al menos una fila válida.', 'warn');
+      return;
+    }
+    try {
+      const data = await apiFetch('/api/deliveries/bulk', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ date, deliveries: payloadDeliveries }),
+      });
+      (data.deliveries || []).forEach(d => {
+        const miembro = members.find(m => m.id === d.memberId);
+        deliveries.push({ ...d, memberName: d.memberName || miembro?.name || '' });
+      });
+      if (data.fallidos && data.fallidos.length) {
+        toast(`Guardados ${data.guardados}, fallidos ${data.fallidos.length}. Revisá consola.`, 'warn');
+        console.warn('Fallidos bulk:', data.fallidos);
+      } else {
+        toast(`Guardados ${data.guardados} retiros`, 'ok');
+      }
+      closeModal('deliveryModal');
+      renderAll();
+    } catch (err) {
+      toast('Error: ' + err.message, 'error');
+    }
+  }
+
+  async function deleteDelivery(id) {
+    if (!confirm('¿Eliminar retiro?')) return;
+    try {
+      await apiFetch(`/api/deliveries/${id}`, { method: 'DELETE' });
+      deliveries = deliveries.filter(d => d.id !== id);
+      toast('Retiro eliminado', 'ok');
+      renderAll();
+    } catch (err) {
+      toast('Error: ' + err.message, 'error');
+    }
+  }
+
+  function openPlantModal(id = null) {
+    $('plantForm').reset();
+    $('plantEditId').value = '';
+    $('plantHarvestedGramsWrap').classList.add('hidden');
+    if (id) {
+      const l = plantLots.find(x => x.id === id);
+      if (!l) return;
+      $('plantEditId').value = l.id;
+      $('plantGenetics').value = l.genetics || '';
+      $('plantCount').value = l.plantCount || '';
+      $('plantPhase').value = l.phase || CONFIG.fasesCultivo[0];
+      $('plantSowDate').value = l.sowDate || '';
+      $('plantRoomDesc').value = l.roomDesc || '';
+      $('plantManager').value = l.manager || '';
+      $('plantEstYield').value = l.estYieldPerPlant || '';
+      $('plantHarvested').value = l.harvested ? 'true' : 'false';
+      $('plantHarvestedGrams').value = l.harvestedGrams || '';
+      if (l.harvested) $('plantHarvestedGramsWrap').classList.remove('hidden');
+      $('plantModalTitle').textContent = 'Editar Lote';
+    } else {
+      $('plantSowDate').value = new Date().toISOString().slice(0, 10);
+      $('plantModalTitle').textContent = 'Registrar Lote de Plantas';
+    }
+    openModal('plantModal');
+  }
+
+  async function savePlant(e) {
+    e.preventDefault();
+    const id = $('plantEditId').value;
+    const harvested = $('plantHarvested').value === 'true';
+    const payload = {
+      genetics: $('plantGenetics').value.trim(),
+      plantCount: parseInt($('plantCount').value, 10) || 0,
+      phase: $('plantPhase').value,
+      sowDate: $('plantSowDate').value,
+      roomDesc: $('plantRoomDesc').value.trim() || null,
+      manager: $('plantManager').value.trim() || null,
+      estYieldPerPlant: parseFloat($('plantEstYield').value) || 0,
+      harvested,
+      harvestedGrams: harvested ? (parseFloat($('plantHarvestedGrams').value) || 0) : 0,
+      substrate: [],
+    };
+    try {
+      if (id) {
+        const updated = await apiFetch(`/api/plant_lots/${id}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
         });
-
-        if (data.fallidos && data.fallidos.length) {
-          toast(`Guardados ${data.guardados}, fallidos ${data.fallidos.length}. Revisá consola.`, 'warn');
-          console.warn('Fallidos bulk:', data.fallidos);
-        } else {
-          toast(`Guardados ${data.guardados} retiros`, 'ok');
-        }
-        closeModal('deliveryModal');
-        renderAll();
-      } catch (err) {
-        toast('Error: ' + err.message, 'error');
-      }
-    }
-
-    async function deleteDelivery(id) {
-      if (!confirm('¿Eliminar retiro?')) return;
-      try {
-        await apiFetch(`/api/deliveries/${id}`, { method: 'DELETE' });
-        deliveries = deliveries.filter(d => d.id !== id);
-        toast('Retiro eliminado', 'ok');
-        renderAll();
-      } catch (err) {
-        toast('Error: ' + err.message, 'error');
-      }
-    }
-
-    // -----------------------------------------------------------------
-    // PLANT LOT CRUD
-    // -----------------------------------------------------------------
-    function openPlantModal(id = null) {
-      $('plantForm').reset();
-      $('plantEditId').value = '';
-      $('plantHarvestedGramsWrap').classList.add('hidden');
-      if (id) {
-        const l = plantLots.find(x => x.id === id);
-        if (!l) return;
-        $('plantEditId').value = l.id;
-        $('plantGenetics').value = l.genetics || '';
-        $('plantCount').value = l.plantCount || '';
-        $('plantPhase').value = l.phase || CONFIG.fasesCultivo[0];
-        $('plantSowDate').value = l.sowDate || '';
-        $('plantRoomDesc').value = l.roomDesc || '';
-        $('plantManager').value = l.manager || '';
-        $('plantEstYield').value = l.estYieldPerPlant || '';
-        $('plantHarvested').value = l.harvested ? 'true' : 'false';
-        $('plantHarvestedGrams').value = l.harvestedGrams || '';
-        if (l.harvested) $('plantHarvestedGramsWrap').classList.remove('hidden');
-        $('plantModalTitle').textContent = 'Editar Lote';
+        const idx = plantLots.findIndex(x => x.id === id);
+        if (idx >= 0) plantLots[idx] = updated;
+        toast('Lote actualizado', 'ok');
       } else {
-        $('plantSowDate').value = new Date().toISOString().slice(0, 10);
-        $('plantModalTitle').textContent = 'Registrar Lote de Plantas';
-      }
-      openModal('plantModal');
-    }
-
-    async function savePlant(e) {
-      e.preventDefault();
-      const id = $('plantEditId').value;
-      const harvested = $('plantHarvested').value === 'true';
-      const payload = {
-        genetics: $('plantGenetics').value.trim(),
-        plantCount: parseInt($('plantCount').value, 10) || 0,
-        phase: $('plantPhase').value,
-        sowDate: $('plantSowDate').value,
-        roomDesc: $('plantRoomDesc').value.trim() || null,
-        manager: $('plantManager').value.trim() || null,
-        estYieldPerPlant: parseFloat($('plantEstYield').value) || 0,
-        harvested,
-        harvestedGrams: harvested ? (parseFloat($('plantHarvestedGrams').value) || 0) : 0,
-        substrate: [],
-      };
-      try {
-        if (id) {
-          const updated = await apiFetch(`/api/plant_lots/${id}`, {
-            method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload),
-          });
-          const idx = plantLots.findIndex(x => x.id === id);
-          if (idx >= 0) plantLots[idx] = updated;
-          toast('Lote actualizado', 'ok');
-        } else {
-          const created = await apiFetch('/api/plant_lots', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload),
-          });
-          plantLots.push(created);
-          toast('Lote creado', 'ok');
-        }
-        closeModal('plantModal');
-        renderAll();
-      } catch (err) {
-        toast('Error: ' + err.message, 'error');
-      }
-    }
-
-    async function deletePlant(id) {
-      if (!confirm('¿Eliminar lote de plantas?')) return;
-      try {
-        await apiFetch(`/api/plant_lots/${id}`, { method: 'DELETE' });
-        plantLots = plantLots.filter(x => x.id !== id);
-        toast('Lote eliminado', 'ok');
-        renderAll();
-      } catch (err) {
-        toast('Error: ' + err.message, 'error');
-      }
-    }
-
-    // -----------------------------------------------------------------
-    // HARVEST CRUD
-    // -----------------------------------------------------------------
-    function openHarvestModal(id = null) {
-      $('harvestForm').reset();
-      $('harvestEditId').value = '';
-      // Poblar lotes
-      const sel = $('harvestLotId');
-      sel.innerHTML = '<option value="">— Ninguno —</option>' +
-        plantLots.map(l => `<option value="${l.id}">${escapeHtml(l.genetics)} (${fmtDate(l.sowDate)})</option>`).join('');
-      if (id) {
-        const h = harvests.find(x => x.id === id);
-        if (!h) return;
-        $('harvestEditId').value = h.id;
-        $('harvestDate').value = h.date || '';
-        $('harvestGrams').value = h.grams || '';
-        $('harvestGenetics').value = h.genetics || '';
-        $('harvestLotId').value = h.lotId || '';
-        $('harvestNotes').value = h.notes || '';
-        $('harvestModalTitle').textContent = 'Editar Cosecha';
-      } else {
-        $('harvestDate').value = new Date().toISOString().slice(0, 10);
-        $('harvestModalTitle').textContent = 'Agregar Cosecha';
-      }
-      openModal('harvestModal');
-    }
-
-    async function saveHarvest(e) {
-      e.preventDefault();
-      const id = $('harvestEditId').value;
-      const payload = {
-        date: $('harvestDate').value,
-        grams: parseFloat($('harvestGrams').value) || 0,
-        genetics: $('harvestGenetics').value.trim(),
-        lotId: $('harvestLotId').value ? parseInt($('harvestLotId').value, 10) : null,
-        notes: $('harvestNotes').value.trim() || null,
-      };
-      try {
-        if (id) {
-          const updated = await apiFetch(`/api/harvests/${id}`, {
-            method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload),
-          });
-          const idx = harvests.findIndex(x => x.id === id);
-          if (idx >= 0) harvests[idx] = updated;
-          toast('Cosecha actualizada', 'ok');
-        } else {
-          const created = await apiFetch('/api/harvests', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload),
-          });
-          harvests.push(created);
-          toast('Cosecha creada', 'ok');
-        }
-        closeModal('harvestModal');
-        renderAll();
-      } catch (err) {
-        toast('Error: ' + err.message, 'error');
-      }
-    }
-
-    async function deleteHarvest(id) {
-      if (!confirm('¿Eliminar cosecha?')) return;
-      try {
-        await apiFetch(`/api/harvests/${id}`, { method: 'DELETE' });
-        harvests = harvests.filter(x => x.id !== id);
-        toast('Cosecha eliminada', 'ok');
-        renderAll();
-      } catch (err) {
-        toast('Error: ' + err.message, 'error');
-      }
-    }
-
-    // -----------------------------------------------------------------
-    // GENETICS CRUD
-    // -----------------------------------------------------------------
-    function openGeneticsModal(id = null) {
-      $('geneticsForm').reset();
-      $('geneticsEditId').value = '';
-      if (id) {
-        const g = genetics.find(x => x.id === id);
-        if (!g) return;
-        $('geneticsEditId').value = g.id;
-        $('geneticsName').value = g.name || '';
-        $('geneticsDominance').value = g.dominance || CONFIG.dominancias[2];
-        $('geneticsFlowering').value = g.floweringDays || '';
-        $('geneticsUrlCC').value = g.urlCannaConnection || '';
-        $('geneticsUrlSF').value = g.urlSeedFinder || '';
-        $('geneticsNotes').value = g.notes || '';
-        $('geneticsModalTitle').textContent = 'Editar Genética';
-      } else {
-        $('geneticsModalTitle').textContent = 'Añadir Genética';
-      }
-      openModal('geneticsModal');
-    }
-
-    async function saveGenetics(e) {
-      e.preventDefault();
-      const id = $('geneticsEditId').value;
-      const payload = {
-        name: $('geneticsName').value.trim(),
-        dominance: $('geneticsDominance').value,
-        floweringDays: parseInt($('geneticsFlowering').value, 10) || null,
-        urlCannaConnection: $('geneticsUrlCC').value.trim() || null,
-        urlSeedFinder: $('geneticsUrlSF').value.trim() || null,
-        notes: $('geneticsNotes').value.trim() || null,
-      };
-      try {
-        if (id) {
-          const updated = await apiFetch(`/api/genetics/${id}`, {
-            method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload),
-          });
-          const idx = genetics.findIndex(x => x.id === id);
-          if (idx >= 0) genetics[idx] = updated;
-          toast('Genética actualizada', 'ok');
-        } else {
-          const created = await apiFetch('/api/genetics', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload),
-          });
-          genetics.push(created);
-          toast('Genética creada', 'ok');
-        }
-        closeModal('geneticsModal');
-        renderAll();
-      } catch (err) {
-        toast('Error: ' + err.message, 'error');
-      }
-    }
-
-    async function deleteGenetics(id) {
-      if (!confirm('¿Eliminar genética de la biblioteca?')) return;
-      try {
-        await apiFetch(`/api/genetics/${id}`, { method: 'DELETE' });
-        genetics = genetics.filter(x => x.id !== id);
-        toast('Genética eliminada', 'ok');
-        renderAll();
-      } catch (err) {
-        toast('Error: ' + err.message, 'error');
-      }
-    }
-
-    // -----------------------------------------------------------------
-    // LIBRARY CRUD
-    // -----------------------------------------------------------------
-    function openLibraryUpload() {
-      $('libraryForm').reset();
-      $('libraryEditId').value = '';
-      $('libraryFileWrap').classList.remove('hidden');
-      $('libraryFile').required = true;
-      $('libraryModalTitle').textContent = 'Subir Documento PDF';
-      openModal('libraryModal');
-    }
-
-    function openLibraryEditModal(id) {
-      const d = libraryDocs.find(x => x.id === id);
-      if (!d) return;
-      $('libraryForm').reset();
-      $('libraryEditId').value = d.id;
-      $('libraryTitle').value = d.title || '';
-      $('libraryDescription').value = d.description || '';
-      $('libraryCategory').value = d.category || 'Otro';
-      $('libraryFileWrap').classList.add('hidden');
-      $('libraryFile').required = false;
-      $('libraryModalTitle').textContent = 'Editar Documento';
-      openModal('libraryModal');
-    }
-
-    async function saveLibrary(e) {
-      e.preventDefault();
-      const id = $('libraryEditId').value;
-
-      if (id) {
-        // PATCH (solo metadata)
-        const payload = {
-          title: $('libraryTitle').value.trim(),
-          description: $('libraryDescription').value.trim() || null,
-          category: $('libraryCategory').value,
-        };
-        try {
-          const updated = await apiFetch(`/api/library/${id}`, {
-            method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload),
-          });
-          const idx = libraryDocs.findIndex(x => x.id === id);
-          if (idx >= 0) libraryDocs[idx] = updated;
-          toast('Documento actualizado', 'ok');
-          closeModal('libraryModal');
-          renderAll();
-        } catch (err) {
-          toast('Error: ' + err.message, 'error');
-        }
-        return;
-      }
-
-      // POST (subida)
-      const fileInput = $('libraryFile');
-      if (!fileInput.files || !fileInput.files[0]) {
-        toast('Elegí un archivo PDF.', 'warn');
-        return;
-      }
-      const fd = new FormData();
-      fd.append('file', fileInput.files[0]);
-      fd.append('title', $('libraryTitle').value.trim());
-      fd.append('description', $('libraryDescription').value.trim());
-      fd.append('category', $('libraryCategory').value);
-
-      try {
-        // NO enviamos X-User-Email: el backend usa el email del token.
-        const created = await apiFetch('/api/library', {
+        const created = await apiFetch('/api/plant_lots', {
           method: 'POST',
-          body: fd,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
         });
-        libraryDocs.unshift(created);
-        toast('Documento subido', 'ok');
+        plantLots.push(created);
+        toast('Lote creado', 'ok');
+      }
+      closeModal('plantModal');
+      renderAll();
+    } catch (err) {
+      toast('Error: ' + err.message, 'error');
+    }
+  }
+
+  async function deletePlant(id) {
+    if (!confirm('¿Eliminar lote de plantas?')) return;
+    try {
+      await apiFetch(`/api/plant_lots/${id}`, { method: 'DELETE' });
+      plantLots = plantLots.filter(x => x.id !== id);
+      toast('Lote eliminado', 'ok');
+      renderAll();
+    } catch (err) {
+      toast('Error: ' + err.message, 'error');
+    }
+  }
+
+  function openHarvestModal(id = null) {
+    $('harvestForm').reset();
+    $('harvestEditId').value = '';
+    const sel = $('harvestLotId');
+    sel.innerHTML = '<option value="">— Ninguno —</option>' +
+      plantLots.map(l => `<option value="${l.id}">${escapeHtml(l.genetics)} (${fmtDate(l.sowDate)})</option>`).join('');
+    if (id) {
+      const h = harvests.find(x => x.id === id);
+      if (!h) return;
+      $('harvestEditId').value = h.id;
+      $('harvestDate').value = h.date || '';
+      $('harvestGrams').value = h.grams || '';
+      $('harvestGenetics').value = h.genetics || '';
+      $('harvestLotId').value = h.lotId || '';
+      $('harvestNotes').value = h.notes || '';
+      $('harvestModalTitle').textContent = 'Editar Cosecha';
+    } else {
+      $('harvestDate').value = new Date().toISOString().slice(0, 10);
+      $('harvestModalTitle').textContent = 'Agregar Cosecha';
+    }
+    openModal('harvestModal');
+  }
+
+  async function saveHarvest(e) {
+    e.preventDefault();
+    const id = $('harvestEditId').value;
+    const payload = {
+      date: $('harvestDate').value,
+      grams: parseFloat($('harvestGrams').value) || 0,
+      genetics: $('harvestGenetics').value.trim(),
+      lotId: $('harvestLotId').value ? parseInt($('harvestLotId').value, 10) : null,
+      notes: $('harvestNotes').value.trim() || null,
+    };
+    try {
+      if (id) {
+        const updated = await apiFetch(`/api/harvests/${id}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const idx = harvests.findIndex(x => x.id === id);
+        if (idx >= 0) harvests[idx] = updated;
+        toast('Cosecha actualizada', 'ok');
+      } else {
+        const created = await apiFetch('/api/harvests', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        harvests.push(created);
+        toast('Cosecha creada', 'ok');
+      }
+      closeModal('harvestModal');
+      renderAll();
+    } catch (err) {
+      toast('Error: ' + err.message, 'error');
+    }
+  }
+
+  async function deleteHarvest(id) {
+    if (!confirm('¿Eliminar cosecha?')) return;
+    try {
+      await apiFetch(`/api/harvests/${id}`, { method: 'DELETE' });
+      harvests = harvests.filter(x => x.id !== id);
+      toast('Cosecha eliminada', 'ok');
+      renderAll();
+    } catch (err) {
+      toast('Error: ' + err.message, 'error');
+    }
+  }
+
+  function openGeneticsModal(id = null) {
+    $('geneticsForm').reset();
+    $('geneticsEditId').value = '';
+    if (id) {
+      const g = genetics.find(x => x.id === id);
+      if (!g) return;
+      $('geneticsEditId').value = g.id;
+      $('geneticsName').value = g.name || '';
+      $('geneticsDominance').value = g.dominance || CONFIG.dominancias[2];
+      $('geneticsFlowering').value = g.floweringDays || '';
+      $('geneticsUrlCC').value = g.urlCannaConnection || '';
+      $('geneticsUrlSF').value = g.urlSeedFinder || '';
+      $('geneticsNotes').value = g.notes || '';
+      $('geneticsModalTitle').textContent = 'Editar Genética';
+    } else {
+      $('geneticsModalTitle').textContent = 'Añadir Genética';
+    }
+    openModal('geneticsModal');
+  }
+
+  async function saveGenetics(e) {
+    e.preventDefault();
+    const id = $('geneticsEditId').value;
+    const payload = {
+      name: $('geneticsName').value.trim(),
+      dominance: $('geneticsDominance').value,
+      floweringDays: parseInt($('geneticsFlowering').value, 10) || null,
+      urlCannaConnection: $('geneticsUrlCC').value.trim() || null,
+      urlSeedFinder: $('geneticsUrlSF').value.trim() || null,
+      notes: $('geneticsNotes').value.trim() || null,
+    };
+    try {
+      if (id) {
+        const updated = await apiFetch(`/api/genetics/${id}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const idx = genetics.findIndex(x => x.id === id);
+        if (idx >= 0) genetics[idx] = updated;
+        toast('Genética actualizada', 'ok');
+      } else {
+        const created = await apiFetch('/api/genetics', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        genetics.push(created);
+        toast('Genética creada', 'ok');
+      }
+      closeModal('geneticsModal');
+      renderAll();
+    } catch (err) {
+      toast('Error: ' + err.message, 'error');
+    }
+  }
+
+  async function deleteGenetics(id) {
+    if (!confirm('¿Eliminar genética de la biblioteca?')) return;
+    try {
+      await apiFetch(`/api/genetics/${id}`, { method: 'DELETE' });
+      genetics = genetics.filter(x => x.id !== id);
+      toast('Genética eliminada', 'ok');
+      renderAll();
+    } catch (err) {
+      toast('Error: ' + err.message, 'error');
+    }
+  }
+
+  function openLibraryUpload() {
+    $('libraryForm').reset();
+    $('libraryEditId').value = '';
+    $('libraryFileWrap').classList.remove('hidden');
+    $('libraryFile').required = true;
+    $('libraryModalTitle').textContent = 'Subir Documento PDF';
+    openModal('libraryModal');
+  }
+
+  function openLibraryEditModal(id) {
+    const d = libraryDocs.find(x => x.id === id);
+    if (!d) return;
+    $('libraryForm').reset();
+    $('libraryEditId').value = d.id;
+    $('libraryTitle').value = d.title || '';
+    $('libraryDescription').value = d.description || '';
+    $('libraryCategory').value = d.category || 'Otro';
+    $('libraryFileWrap').classList.add('hidden');
+    $('libraryFile').required = false;
+    $('libraryModalTitle').textContent = 'Editar Documento';
+    openModal('libraryModal');
+  }
+
+  async function saveLibrary(e) {
+    e.preventDefault();
+    const id = $('libraryEditId').value;
+    if (id) {
+      const payload = {
+        title: $('libraryTitle').value.trim(),
+        description: $('libraryDescription').value.trim() || null,
+        category: $('libraryCategory').value,
+      };
+      try {
+        const updated = await apiFetch(`/api/library/${id}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const idx = libraryDocs.findIndex(x => x.id === id);
+        if (idx >= 0) libraryDocs[idx] = updated;
+        toast('Documento actualizado', 'ok');
         closeModal('libraryModal');
         renderAll();
       } catch (err) {
         toast('Error: ' + err.message, 'error');
       }
+      return;
     }
-
-    async function downloadLibrary(id) {
-      try {
-        const res = await apiFetch(`/api/library/${id}`);
-        const blob = await res.blob();
-        const doc = libraryDocs.find(x => x.id === id);
-        const url = URL.createObjectURL(blob);
-        window.open(url, '_blank');
-        setTimeout(() => URL.revokeObjectURL(url), 60000);
-        // Actualizar contador local
-        if (doc) doc.downloadCount = (doc.downloadCount || 0) + 1;
-        renderLibrary();
-      } catch (err) {
-        toast('Error al descargar: ' + err.message, 'error');
-      }
+    const fileInput = $('libraryFile');
+    if (!fileInput.files || !fileInput.files[0]) {
+      toast('Elegí un archivo PDF.', 'warn');
+      return;
     }
-
-    async function deleteLibrary(id) {
-      if (!confirm('¿Eliminar documento y su archivo del Storage?')) return;
-      try {
-        await apiFetch(`/api/library/${id}`, { method: 'DELETE' });
-        libraryDocs = libraryDocs.filter(x => x.id !== id);
-        toast('Documento eliminado', 'ok');
-        renderAll();
-      } catch (err) {
-        toast('Error: ' + err.message, 'error');
-      }
+    const fd = new FormData();
+    fd.append('file', fileInput.files[0]);
+    fd.append('title', $('libraryTitle').value.trim());
+    fd.append('description', $('libraryDescription').value.trim());
+    fd.append('category', $('libraryCategory').value);
+    try {
+      const created = await apiFetch('/api/library', { method: 'POST', body: fd });
+      libraryDocs.unshift(created);
+      toast('Documento subido', 'ok');
+      closeModal('libraryModal');
+      renderAll();
+    } catch (err) {
+      toast('Error: ' + err.message, 'error');
     }
+  }
 
-    // -----------------------------------------------------------------
-    // EXPORT / IMPORT
-    // -----------------------------------------------------------------
-    function exportDataJSON() {
-      // Formato compatible con /api/importar-respaldo
-      const payload = {
-        members: members.map(m => ({
-          name: m.name,
-          cedula: m.cedula,
-          status: m.status,
-          date: m.date,
-          founder: m.founder,
-          role: m.role,
-        })),
-        deliveries: deliveries.map(d => {
-          const m = members.find(x => x.id === d.memberId);
-          return {
-            memberName: d.memberName || m?.name || '',
-            date: d.date,
-            species: d.species,
-            grams: d.grams,
-          };
-        }),
-        plantLots: plantLots.map(l => ({
-          id: l.id,
-          genetics: l.genetics,
-          plantCount: l.plantCount,
-          phase: l.phase,
-          sowDate: l.sowDate,
-          roomDesc: l.roomDesc,
-          manager: l.manager,
-          estYieldPerPlant: l.estYieldPerPlant,
-          harvested: l.harvested,
-          harvestedGrams: l.harvestedGrams,
-          substrate: l.substrate || [],
-        })),
-        harvests: harvests.map(h => ({
-          lotId: h.lotId,
-          genetics: h.genetics,
-          date: h.date,
-          grams: h.grams,
-          notes: h.notes,
-        })),
-        geneticsBook: genetics.map(g => ({
-          name: g.name,
-          dominance: g.dominance,
-          floweringDays: g.floweringDays,
-          notes: g.notes,
-          urlCannaConnection: g.urlCannaConnection,
-          urlSeedFinder: g.urlSeedFinder,
-        })),
-      };
-      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+  async function downloadLibrary(id) {
+    try {
+      const res = await apiFetch(`/api/library/${id}`);
+      const blob = await res.blob();
+      const doc = libraryDocs.find(x => x.id === id);
       const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `respaldo-yb314-${new Date().toISOString().slice(0, 10)}.json`;
-      a.click();
-      URL.revokeObjectURL(url);
-      toast('Respaldo descargado', 'ok');
+      window.open(url, '_blank');
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      if (doc) doc.downloadCount = (doc.downloadCount || 0) + 1;
+      renderLibrary();
+    } catch (err) {
+      toast('Error al descargar: ' + err.message, 'error');
     }
+  }
 
-    async function importDataJSON(event) {
-      const file = event.target.files && event.target.files[0];
-      if (!file) return;
-      event.target.value = ''; // reset
+  async function deleteLibrary(id) {
+    if (!confirm('¿Eliminar documento y su archivo del Storage?')) return;
+    try {
+      await apiFetch(`/api/library/${id}`, { method: 'DELETE' });
+      libraryDocs = libraryDocs.filter(x => x.id !== id);
+      toast('Documento eliminado', 'ok');
+      renderAll();
+    } catch (err) {
+      toast('Error: ' + err.message, 'error');
+    }
+  }
 
-      let importToken = localStorage.getItem('import_token');
-      if (!importToken) {
-        importToken = prompt(
-          'Ingresá el IMPORT_TOKEN del backend (se guarda en este navegador).\n' +
-          'Se usa solo para /api/importar-respaldo.'
-        );
-        if (!importToken) return;
-        importToken = importToken.trim();
-        if (!importToken) return;
-        localStorage.setItem('import_token', importToken);
-      }
+  function exportDataJSON() {
+    const payload = {
+      members: members.map(m => ({ name: m.name, cedula: m.cedula, status: m.status, date: m.date, founder: m.founder, role: m.role })),
+      deliveries: deliveries.map(d => {
+        const m = members.find(x => x.id === d.memberId);
+        return { memberName: d.memberName || m?.name || '', date: d.date, species: d.species, grams: d.grams };
+      }),
+      plantLots: plantLots.map(l => ({
+        id: l.id, genetics: l.genetics, plantCount: l.plantCount, phase: l.phase,
+        sowDate: l.sowDate, roomDesc: l.roomDesc, manager: l.manager,
+        estYieldPerPlant: l.estYieldPerPlant, harvested: l.harvested,
+        harvestedGrams: l.harvestedGrams, substrate: l.substrate || [],
+      })),
+      harvests: harvests.map(h => ({ lotId: h.lotId, genetics: h.genetics, date: h.date, grams: h.grams, notes: h.notes })),
+      geneticsBook: genetics.map(g => ({
+        name: g.name, dominance: g.dominance, floweringDays: g.floweringDays,
+        notes: g.notes, urlCannaConnection: g.urlCannaConnection, urlSeedFinder: g.urlSeedFinder,
+      })),
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `respaldo-yb314-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    toast('Respaldo descargado', 'ok');
+  }
 
-      let data;
-      try {
-        data = JSON.parse(await file.text());
-      } catch (err) {
-        toast('JSON inválido: ' + err.message, 'error');
+  async function importDataJSON(event) {
+    const file = event.target.files && event.target.files[0];
+    if (!file) return;
+    event.target.value = '';
+    let importToken = localStorage.getItem('import_token');
+    if (!importToken) {
+      importToken = prompt(
+        'Ingresá el IMPORT_TOKEN del backend (se guarda en este navegador).\n' +
+        'Se usa solo para /api/importar-respaldo.'
+      );
+      if (!importToken) return;
+      importToken = importToken.trim();
+      if (!importToken) return;
+      localStorage.setItem('import_token', importToken);
+    }
+    let data;
+    try {
+      data = JSON.parse(await file.text());
+    } catch (err) {
+      toast('JSON inválido: ' + err.message, 'error');
+      return;
+    }
+    if (!confirm(
+      '⚠️ ATENCIÓN\n\n' +
+      'Esta operación VACÍA todas las tablas (members, deliveries, ' +
+      'plant_lots, harvests, genetics) y las reemplaza con el respaldo.\n\n' +
+      '¿Continuar?'
+    )) return;
+    try {
+      const res = await fetch(`${CONFIG.urls.apiBase}/api/importar-respaldo`, {
+        method: 'POST',
+        headers: { 'Authorization': `Bearer ${importToken}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...data, confirm: true }),
+      });
+      if (res.status === 401) {
+        localStorage.removeItem('import_token');
+        toast('IMPORT_TOKEN inválido. Se borró del navegador.', 'error');
         return;
       }
-
-      if (!confirm(
-        '⚠️ ATENCIÓN\n\n' +
-        'Esta operación VACÍA todas las tablas (members, deliveries, ' +
-        'plant_lots, harvests, genetics) y las reemplaza con el respaldo.\n\n' +
-        '¿Continuar?'
-      )) return;
-
-      try {
-        const res = await fetch(`${CONFIG.urls.apiBase}/api/importar-respaldo`, {
-          method: 'POST',
-          headers: {
-            'Authorization': `Bearer ${importToken}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({ ...data, confirm: true }),
-        });
-        if (res.status === 401) {
-          localStorage.removeItem('import_token');
-          toast('IMPORT_TOKEN inválido. Se borró del navegador.', 'error');
-          return;
-        }
-        if (!res.ok) {
-          const e = await res.json().catch(() => ({}));
-          toast('Error: ' + (e.error || res.status), 'error');
-          return;
-        }
-        const result = await res.json();
-        toast(
-          `Importado: ${result.importados.members} socios, ` +
-          `${result.importados.deliveries} retiros, ` +
-          `${result.importados.plant_lots} lotes, ` +
-          `${result.importados.harvests} cosechas, ` +
-          `${result.importados.genetics} genéticas`,
-          'ok'
-        );
-        await loadAllData();
-      } catch (err) {
-        toast('Error: ' + err.message, 'error');
-      }
-    }
-
-    // -----------------------------------------------------------------
-    // AUTH FLOW
-    // -----------------------------------------------------------------
-    function showLogin() {
-      $('loginScreen').classList.remove('hidden');
-      $('appRoot').classList.add('hidden');
-      document.body.classList.remove('role-admin', 'role-viewer');
-    }
-
-    function showApp() {
-      $('loginScreen').classList.add('hidden');
-      $('appRoot').classList.remove('hidden');
-    }
-
-    onAuthStateChanged(auth, async (user) => {
-      if (user) {
-        currentUser = { uid: user.uid, email: user.email };
-        $('userEmailLabel').textContent = user.email || '';
-        showApp();
-        currentRole = await loadUserRole(user.uid);
-        applyRoleUI(currentRole);
-        await loadAllData();
-      } else {
-        currentUser = null;
-        currentRole = 'socio';
-        showLogin();
-      }
-    });
-
-    $('loginForm').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const email = $('loginEmail').value.trim();
-      const password = $('loginPassword').value;
-      const errEl = $('loginError');
-      errEl.classList.add('hidden');
-      $('loginSubmitBtn').disabled = true;
-      $('loginSubmitBtn').textContent = 'Ingresando...';
-      try {
-        await signInWithEmailAndPassword(auth, email, password);
-      } catch (err) {
-        const msg = (err.code === 'auth/invalid-credential' || err.code === 'auth/wrong-password' || err.code === 'auth/user-not-found')
-          ? 'Email o contraseña incorrectos.'
-          : (err.message || 'Error al iniciar sesión');
-        errEl.textContent = msg;
-        errEl.classList.remove('hidden');
-      } finally {
-        $('loginSubmitBtn').disabled = false;
-        $('loginSubmitBtn').textContent = 'Iniciar Sesión';
-      }
-    });
-
-    $('logoutBtn').addEventListener('click', async () => {
-      try {
-        await signOut(auth);
-      } catch (err) {
-        toast('Error al cerrar sesión: ' + err.message, 'error');
-      }
-    });
-
-    // -----------------------------------------------------------------
-    // EVENT LISTENERS
-    // -----------------------------------------------------------------
-    // Tabs
-    qsa('.tab-btn').forEach(btn => {
-      btn.addEventListener('click', () => switchTab(btn.dataset.tab));
-    });
-    qsa('[data-goto]').forEach(btn => {
-      btn.addEventListener('click', () => switchTab(btn.dataset.goto));
-    });
-
-    // Búsquedas
-    $('searchDelivery')?.addEventListener('input', renderDeliveries);
-    $('searchMember')?.addEventListener('input', renderMembers);
-    $('searchGrow')?.addEventListener('input', renderGrowLots);
-    $('searchLibrary')?.addEventListener('input', renderLibrary);
-    $('filterLibraryCategory')?.addEventListener('change', renderLibrary);
-
-    // Botones de apertura
-    $('btnOpenMemberModal')?.addEventListener('click', () => openMemberModal());
-    $('btnOpenDeliveryModal')?.addEventListener('click', openDeliveryModal);
-    $('btnOpenPlantModal')?.addEventListener('click', () => openPlantModal());
-    $('btnOpenHarvestModal')?.addEventListener('click', () => openHarvestModal());
-    $('btnOpenGeneticsModal')?.addEventListener('click', () => openGeneticsModal());
-    $('btnOpenLibraryUpload')?.addEventListener('click', openLibraryUpload);
-
-    // Formularios
-    $('memberForm')?.addEventListener('submit', saveMember);
-    $('deliveryBulkForm')?.addEventListener('submit', saveDeliveryBulk);
-    $('plantForm')?.addEventListener('submit', savePlant);
-    $('harvestForm')?.addEventListener('submit', saveHarvest);
-    $('geneticsForm')?.addEventListener('submit', saveGenetics);
-    $('libraryForm')?.addEventListener('submit', saveLibrary);
-
-    // Bulk: agregar fila
-    $('btnAddDeliveryRow')?.addEventListener('click', addDeliveryRow);
-
-    // Plant: toggle harvested grams
-    $('plantHarvested')?.addEventListener('change', (e) => {
-      $('plantHarvestedGramsWrap').classList.toggle('hidden', e.target.value !== 'true');
-    });
-
-    // Cédula toggle
-    $('toggleCedulaBtn')?.addEventListener('click', () => {
-      const cur = cedulaVisible();
-      localStorage.setItem('cedula_visible', cur ? '0' : '1');
-      applyCedulaVisibility();
-      renderMembers();
-    });
-
-    // Planificador
-    $('btnCalcPlan')?.addEventListener('click', calcularPlanRacionamiento);
-
-    // Export / Import
-    $('exportBtn')?.addEventListener('click', exportDataJSON);
-    $('importBtn')?.addEventListener('click', () => $('importInput').click());
-    $('importInput')?.addEventListener('change', importDataJSON);
-
-    // Delegación global para botones con data-*
-    document.addEventListener('click', async (e) => {
-      const t = e.target.closest('[data-edit-member], [data-del-member], [data-del-delivery], [data-edit-plant], [data-del-plant], [data-edit-harvest], [data-del-harvest], [data-edit-genetics], [data-del-genetics], [data-edit-library], [data-del-library], [data-dl-library], .btn-remove-row');
-
-      if (!t) return;
-
-      if (t.dataset.editMember) { openMemberModal(parseInt(t.dataset.editMember, 10)); return; }
-      if (t.dataset.delMember) { await deleteMember(t.dataset.delMember); return; }
-      if (t.dataset.delDelivery) { await deleteDelivery(parseInt(t.dataset.delDelivery, 10)); return; }
-      if (t.dataset.editPlant) { openPlantModal(parseInt(t.dataset.editPlant, 10)); return; }
-      if (t.dataset.delPlant) { await deletePlant(parseInt(t.dataset.delPlant, 10)); return; }
-      if (t.dataset.editHarvest) { openHarvestModal(parseInt(t.dataset.editHarvest, 10)); return; }
-      if (t.dataset.delHarvest) { await deleteHarvest(parseInt(t.dataset.delHarvest, 10)); return; }
-      if (t.dataset.editGenetics) { openGeneticsModal(parseInt(t.dataset.editGenetics, 10)); return; }
-      if (t.dataset.delGenetics) { await deleteGenetics(parseInt(t.dataset.delGenetics, 10)); return; }
-      if (t.dataset.editLibrary) { openLibraryEditModal(parseInt(t.dataset.editLibrary, 10)); return; }
-      if (t.dataset.delLibrary) { await deleteLibrary(parseInt(t.dataset.delLibrary, 10)); return; }
-      if (t.dataset.dlLibrary) { await downloadLibrary(parseInt(t.dataset.dlLibrary, 10)); return; }
-      if (t.classList.contains('btn-remove-row')) {
-        const row = t.closest('#deliveryBulkRows > div');
-        if (row) row.remove();
+      if (!res.ok) {
+        const e = await res.json().catch(() => ({}));
+        toast('Error: ' + (e.error || res.status), 'error');
         return;
       }
-    });
+      const result = await res.json();
+      toast(
+        `Importado: ${result.importados.members} socios, ` +
+        `${result.importados.deliveries} retiros, ` +
+        `${result.importados.plant_lots} lotes, ` +
+        `${result.importados.harvests} cosechas, ` +
+        `${result.importados.genetics} genéticas`,
+        'ok'
+      );
+      await loadAllData();
+    } catch (err) {
+      toast('Error: ' + err.message, 'error');
+    }
+  }
 
-    // -----------------------------------------------------------------
-    // BOOTSTRAP
-    // -----------------------------------------------------------------
-    document.addEventListener('DOMContentLoaded', () => {
-      // Hidratar textos del club
-      const loginNombre = $('loginClubNombre');
-      const headerNombre = $('clubNombre');
-      if (loginNombre) loginNombre.textContent = CONFIG.club.nombre;
-      if (headerNombre) headerNombre.textContent = CONFIG.club.nombre;
-      const sub = $('clubSubtitulo');
-      if (sub) sub.textContent = CONFIG.club.subtitulo;
+  // -----------------------------------------------------------------
+  // AUTH FLOW (Supabase)
+  // -----------------------------------------------------------------
+  function showLogin() {
+    $('loginScreen').classList.remove('hidden');
+    $('appRoot').classList.add('hidden');
+    document.body.classList.remove('role-admin', 'role-viewer');
+  }
 
-      fillSelects();
-      applyCedulaVisibility();
-      switchTab('homeTab');
+  function showApp() {
+    $('loginScreen').classList.add('hidden');
+    $('appRoot').classList.remove('hidden');
+  }
 
-      if (window.lucide) window.lucide.createIcons();
-    });
-  </script>
+  async function handleSession(session) {
+    if (!session || !session.user) {
+      currentUser = null;
+      currentSession = null;
+      currentRole = 'socio';
+      showLogin();
+      return;
+    }
+    currentSession = session;
+    currentUser = { id: session.user.id, email: session.user.email };
+    $('userEmailLabel').textContent = session.user.email || '';
+    showApp();
+    currentRole = await loadUserRole(session.user.id);
+    applyRoleUI(currentRole);
+    await loadAllData();
+  }
+
+  // Suscripción a cambios de auth (equivalente a onAuthStateChanged)
+  supabase.auth.onAuthStateChange((event, session) => {
+    // No await acá para no bloquear; delegamos
+    setTimeout(() => handleSession(session), 0);
+  });
+
+  // Cargar sesión inicial
+  (async () => {
+    const { data } = await supabase.auth.getSession();
+    await handleSession(data.session);
+  })();
+
+  // Login form
+  $('loginForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const email = $('loginEmail').value.trim();
+    const password = $('loginPassword').value;
+    const errEl = $('loginError');
+    errEl.classList.add('hidden');
+    $('loginSubmitBtn').disabled = true;
+    $('loginSubmitBtn').textContent = 'Ingresando...';
+    try {
+      const { error } = await supabase.auth.signInWithPassword({ email, password });
+      if (error) throw error;
+    } catch (err) {
+      const msg = (err.message || '').includes('Invalid login')
+        ? 'Email o contraseña incorrectos.'
+        : (err.message || 'Error al iniciar sesión');
+      errEl.textContent = msg;
+      errEl.classList.remove('hidden');
+    } finally {
+      $('loginSubmitBtn').disabled = false;
+      $('loginSubmitBtn').textContent = 'Iniciar Sesión';
+    }
+  });
+
+  // Logout
+  $('logoutBtn').addEventListener('click', async () => {
+    try {
+      await supabase.auth.signOut();
+    } catch (err) {
+      toast('Error al cerrar sesión: ' + err.message, 'error');
+    }
+  });
+
+  // -----------------------------------------------------------------
+  // EVENT LISTENERS
+  // -----------------------------------------------------------------
+  qsa('.tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+  });
+  qsa('[data-goto]').forEach(btn => {
+    btn.addEventListener('click', () => switchTab(btn.dataset.goto));
+  });
+
+  $('searchDelivery')?.addEventListener('input', renderDeliveries);
+  $('searchMember')?.addEventListener('input', renderMembers);
+  $('searchGrow')?.addEventListener('input', renderGrowLots);
+  $('searchLibrary')?.addEventListener('input', renderLibrary);
+  $('filterLibraryCategory')?.addEventListener('change', renderLibrary);
+
+  $('btnOpenMemberModal')?.addEventListener('click', () => openMemberModal());
+  $('btnOpenDeliveryModal')?.addEventListener('click', openDeliveryModal);
+  $('btnOpenPlantModal')?.addEventListener('click', () => openPlantModal());
+  $('btnOpenHarvestModal')?.addEventListener('click', () => openHarvestModal());
+  $('btnOpenGeneticsModal')?.addEventListener('click', () => openGeneticsModal());
+  $('btnOpenLibraryUpload')?.addEventListener('click', openLibraryUpload);
+
+  $('memberForm')?.addEventListener('submit', saveMember);
+  $('deliveryBulkForm')?.addEventListener('submit', saveDeliveryBulk);
+  $('plantForm')?.addEventListener('submit', savePlant);
+  $('harvestForm')?.addEventListener('submit', saveHarvest);
+  $('geneticsForm')?.addEventListener('submit', saveGenetics);
+  $('libraryForm')?.addEventListener('submit', saveLibrary);
+
+  $('btnAddDeliveryRow')?.addEventListener('click', addDeliveryRow);
+
+  $('plantHarvested')?.addEventListener('change', (e) => {
+    $('plantHarvestedGramsWrap').classList.toggle('hidden', e.target.value !== 'true');
+  });
+
+  $('toggleCedulaBtn')?.addEventListener('click', () => {
+    const cur = cedulaVisible();
+    localStorage.setItem('cedula_visible', cur ? '0' : '1');
+    applyCedulaVisibility();
+    renderMembers();
+  });
+
+  $('btnCalcPlan')?.addEventListener('click', calcularPlanRacionamiento);
+
+  $('exportBtn')?.addEventListener('click', exportDataJSON);
+  $('importBtn')?.addEventListener('click', () => $('importInput').click());
+  $('importInput')?.addEventListener('change', importDataJSON);
+
+  document.addEventListener('click', async (e) => {
+    const t = e.target.closest('[data-edit-member], [data-del-member], [data-del-delivery], [data-edit-plant], [data-del-plant], [data-edit-harvest], [data-del-harvest], [data-edit-genetics], [data-del-genetics], [data-edit-library], [data-del-library], [data-dl-library], .btn-remove-row');
+    if (!t) return;
+    if (t.dataset.editMember) { openMemberModal(parseInt(t.dataset.editMember, 10)); return; }
+    if (t.dataset.delMember) { await deleteMember(t.dataset.delMember); return; }
+    if (t.dataset.delDelivery) { await deleteDelivery(parseInt(t.dataset.delDelivery, 10)); return; }
+    if (t.dataset.editPlant) { openPlantModal(parseInt(t.dataset.editPlant, 10)); return; }
+    if (t.dataset.delPlant) { await deletePlant(parseInt(t.dataset.delPlant, 10)); return; }
+    if (t.dataset.editHarvest) { openHarvestModal(parseInt(t.dataset.editHarvest, 10)); return; }
+    if (t.dataset.delHarvest) { await deleteHarvest(parseInt(t.dataset.delHarvest, 10)); return; }
+    if (t.dataset.editGenetics) { openGeneticsModal(parseInt(t.dataset.editGenetics, 10)); return; }
+    if (t.dataset.delGenetics) { await deleteGenetics(parseInt(t.dataset.delGenetics, 10)); return; }
+    if (t.dataset.editLibrary) { openLibraryEditModal(parseInt(t.dataset.editLibrary, 10)); return; }
+    if (t.dataset.delLibrary) { await deleteLibrary(parseInt(t.dataset.delLibrary, 10)); return; }
+    if (t.dataset.dlLibrary) { await downloadLibrary(parseInt(t.dataset.dlLibrary, 10)); return; }
+    if (t.classList.contains('btn-remove-row')) {
+      const row = t.closest('#deliveryBulkRows > div');
+      if (row) row.remove();
+      return;
+    }
+  });
+
+  // -----------------------------------------------------------------
+  // BOOTSTRAP
+  // -----------------------------------------------------------------
+  document.addEventListener('DOMContentLoaded', () => {
+    const loginNombre = $('loginClubNombre');
+    const headerNombre = $('clubNombre');
+    if (loginNombre) loginNombre.textContent = CONFIG.club.nombre;
+    if (headerNombre) headerNombre.textContent = CONFIG.club.nombre;
+    const sub = $('clubSubtitulo');
+    if (sub) sub.textContent = CONFIG.club.subtitulo;
+    fillSelects();
+    applyCedulaVisibility();
+    switchTab('homeTab');
+    if (window.lucide) window.lucide.createIcons();
+  });
+</script>
 </body>
 </html>
