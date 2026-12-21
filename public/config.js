@@ -51,7 +51,7 @@ const CONFIG = {
     // 👉 PEGÁ AQUÍ tu Project URL de Supabase.
     //    Formato: https://xxxxxxxxxxxx.supabase.co
     //    Es el MISMO valor que ya tenés en Render como SUPABASE_URL.
-    url: "https://byzuzzjsowzwzkhgkozi.supabase.co/",
+    url: "https://byzuzzjsowzwzkhgkozi.supabase.co",
 
     // 👉 PEGÁ AQUÍ tu anon public key de Supabase.
     //    Formato antiguo: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
