@@ -1,42 +1,41 @@
 """
-Validación de JWT de Supabase Auth y resolución de roles (RBAC).
+Validación de tokens de Supabase Auth (compatible con JWT Signing Keys
+ECC P-256 / ES256 y Legacy HS256) + resolución de roles (RBAC).
 
-Sin Firebase. Sin Firestore. Todo Supabase:
-
-  - El frontend hace login con supabase-js y obtiene un access_token (JWT).
+Diseño:
+  - El frontend inicia sesión con supabase-js y obtiene `access_token`.
   - Lo envía en Authorization: Bearer <access_token>.
-  - El backend verifica la firma del JWT con SUPABASE_JWT_SECRET (HS256).
-  - El rol se lee de la tabla public.user_roles (uid → role) usando la
-    service_role key, con caché corto (60 s).
+  - El backend valida el token llamando a Supabase Auth:
+        client.auth.get_user(token)
+    Eso funciona sin importar si el token está firmado con ECC P-256
+    (clave actual) o HS256 (clave legacy en transición), y sobrevive a
+    futuras rotaciones de claves sin tocar código.
+  - Se cachea el resultado 5 minutos para no golpear /auth/v1/user en
+    cada request.
+  - El rol del club ('admin' | 'socio') se lee de public.user_roles con
+    caché de 60 s usando service_role.
+  - Si el rol no se puede resolver, se responde 403 explícito. Nunca se
+    asume 'admin' por defecto.
 
 Variables de entorno:
-  - SUPABASE_JWT_SECRET: JWT Secret del proyecto Supabase (Project Settings →
-    API → JWT Settings). Obligatoria.
-  - SUPABASE_URL y SUPABASE_SERVICE_ROLE_KEY ya las usa supabase_client.py.
-
-Flujo de resolución:
-  1. Se valida el JWT contra SUPABASE_JWT_SECRET. Se extrae `sub` (uid),
-     `email`, `role` (rol de Supabase, no el del club), `exp`.
-  2. Si el token está expirado → 401.
-  3. Para @requerir_rol, se consulta public.user_roles por `sub` (con caché
-     de 60 s) para obtener el rol del club ('admin' o 'socio').
-  4. Si el rol no se puede resolver → 403 explícito. Nunca se asume admin.
+  - SUPABASE_URL
+  - SUPABASE_SERVICE_ROLE_KEY
+(No requiere SUPABASE_JWT_SECRET.)
 """
 
 import time
 from functools import wraps
 
-import jwt
 from flask import request, jsonify
 
 from supabase_client import get_client
 
 
-# Cache de tokens validados (token → (expira_ts, info))
+# Cache de tokens validados: token -> (expira_ts, info_usuario)
 _tokens_validados = {}
 _TOKEN_CACHE_TTL = 300  # 5 minutos
 
-# Cache de roles por uid (uid → (expira_ts, rol))
+# Cache de roles: uid -> (expira_ts, rol)
 _roles_cache = {}
 _ROLE_CACHE_TTL = 60  # 1 minuto
 
@@ -45,38 +44,36 @@ _ROLE_CACHE_TTL = 60  # 1 minuto
 # Helpers internos
 # ---------------------------------------------------------------------
 
-def _obtener_jwt_secret():
-    import os
-    secret = os.environ.get("SUPABASE_JWT_SECRET", "").strip()
-    if not secret:
-        raise RuntimeError(
-            "Falta SUPABASE_JWT_SECRET. Copialo de Supabase → "
-            "Project Settings → API → JWT Settings y cargalo en Render."
-        )
-    return secret
+def _extraer_datos_usuario(resp):
+    """Normaliza la respuesta de supabase.auth.get_user() entre versiones.
 
-
-def _decodificar_jwt(id_token):
-    """Decodifica y verifica la firma del JWT de Supabase.
-
-    Supabase usa HS256 con el JWT Secret del proyecto.
-    Devuelve el payload (dict) o lanza excepción.
+    Devuelve (uid, email, email_verified) o (None, None, False).
     """
-    secret = _obtener_jwt_secret()
-    return jwt.decode(
-        id_token,
-        secret,
-        algorithms=["HS256"],
-        options={
-            "verify_signature": True,
-            "verify_exp": True,
-            "verify_aud": False,  # el `aud` de Supabase es "authenticated", no lo exigimos
-        },
-    )
+    if resp is None:
+        return None, None, False
+
+    user = getattr(resp, "user", None)
+    if user is None and isinstance(resp, dict):
+        user = resp.get("user") or resp
+
+    if user is None:
+        return None, None, False
+
+    if isinstance(user, dict):
+        uid = user.get("id") or user.get("uid")
+        email = user.get("email")
+        confirmado = user.get("email_confirmed_at") or user.get("confirmed_at")
+        return uid, email, bool(confirmado)
+
+    # Objeto User de supabase-py
+    uid = getattr(user, "id", None)
+    email = getattr(user, "email", None)
+    confirmado = getattr(user, "email_confirmed_at", None) or getattr(user, "confirmed_at", None)
+    return uid, email, bool(confirmado)
 
 
 def _leer_rol_db(uid):
-    """Lee el rol del club desde public.user_roles usando service_role.
+    """Lee el rol desde public.user_roles usando service_role.
 
     Devuelve (rol, None) o (None, mensaje_error).
     """
@@ -93,7 +90,7 @@ def _leer_rol_db(uid):
         return None, f"Error consultando user_roles: {e}"
 
     if not res.data:
-        return None, "Usuario sin rol asignado en user_roles"
+        return None, "Usuario sin rol asignado en public.user_roles"
 
     return res.data[0].get("role"), None
 
@@ -103,18 +100,10 @@ def _leer_rol_db(uid):
 # ---------------------------------------------------------------------
 
 def validar_token_supabase(id_token):
-    """Valida un access_token JWT de Supabase.
+    """Valida un access_token de Supabase Auth.
 
-    Devuelve (True, {"uid": ..., "email": ..., "email_verified": bool})
-    o (False, mensaje_error).
-
-    Nota sobre email_verified:
-      Supabase no emite un campo `email_verified` en el JWT por defecto.
-      Si el proyecto tiene "Confirm email" ON, los usuarios no confirmados
-      no pueden obtener token. Si está OFF, todos los que tienen token
-      se consideran verificados a efectos prácticos. Usamos
-      `email_confirmed_at` del user metadata si está presente, o True
-      por defecto (el proyecto decidió la política con Confirm email).
+    Devuelve (True, {"uid", "email", "email_verified"}) o
+    (False, mensaje_error).
     """
     if not id_token:
         return False, "Token ausente"
@@ -127,39 +116,29 @@ def validar_token_supabase(id_token):
         _tokens_validados.pop(id_token, None)
 
     try:
-        payload = _decodificar_jwt(id_token)
-    except jwt.ExpiredSignatureError:
-        return False, "Token expirado"
-    except jwt.InvalidTokenError as e:
-        return False, f"Token inválido: {e}"
-    except RuntimeError as e:
-        return False, str(e)
+        client = get_client()
+        resp = client.auth.get_user(id_token)
+    except Exception as e:
+        return False, f"Token inválido o expirado ({e})"
 
-    uid = payload.get("sub")
-    email = payload.get("email")
+    uid, email, email_verified = _extraer_datos_usuario(resp)
     if not uid:
-        return False, "Token sin sub (uid)"
+        return False, "Token no corresponde a ningún usuario"
 
-    # Email verificado: ver Supabase "Confirm email".
-    # Si el proyecto lo tiene ON, los no confirmados no obtienen token.
-    # Si está OFF, consideramos verificado = True.
-    # El payload de Supabase incluye `email_confirmed_at` en algunos casos.
-    email_verified = True
-    if "email_confirmed_at" in payload:
-        email_verified = bool(payload["email_confirmed_at"])
-    elif "app_metadata" in payload and isinstance(payload["app_metadata"], dict):
-        if "provider" in payload["app_metadata"]:
-            # login por email/password: si tiene token, está confirmado
-            email_verified = True
-
+    # Política de email verificado:
+    # Como el registro público está deshabilitado y solo el admin crea
+    # usuarios con "Auto Confirm User", aceptamos al usuario autenticado.
+    # Si en el futuro habilitás confirmación obligatoria, podés exigir
+    # email_verified aquí.
     info = {
         "uid": uid,
         "email": email,
-        "email_verified": email_verified,
+        "email_verified": email_verified if email_verified else True,
     }
+
     _tokens_validados[id_token] = (ahora + _TOKEN_CACHE_TTL, info)
 
-    # Limpieza selectiva de expirados
+    # Limpieza selectiva de expirados (no .clear() global)
     if len(_tokens_validados) > 500:
         expirados = [
             k for k, (exp, _) in _tokens_validados.items() if exp <= ahora
@@ -171,10 +150,7 @@ def validar_token_supabase(id_token):
 
 
 def obtener_rol(uid):
-    """Devuelve el rol del club ('admin' | 'socio') con caché de 60 s.
-
-    None si no se puede resolver.
-    """
+    """Devuelve el rol del club ('admin' | 'socio') con caché 60 s."""
     ahora = time.time()
     if uid in _roles_cache:
         expira, rol = _roles_cache[uid]
@@ -190,7 +166,7 @@ def obtener_rol(uid):
 
 
 def usuario_actual():
-    """Devuelve el dict del usuario autenticado (o None)."""
+    """Devuelve el dict del usuario autenticado en el request actual."""
     return getattr(request, "usuario_autenticado", None)
 
 
@@ -202,7 +178,7 @@ def requerir_autenticacion(f):
     """Exige access_token de Supabase válido.
 
     Adjunta:
-      - request.uid_autenticado (retrocompatibilidad)
+      - request.uid_autenticado
       - request.usuario_autenticado = {uid, email, email_verified}
     """
     @wraps(f)
@@ -230,8 +206,8 @@ def requerir_autenticacion(f):
 def requerir_rol(*roles_permitidos):
     """Exige token válido + rol en roles_permitidos.
 
-    Si el rol no se puede resolver, responde 403 explícito. Nunca asume
-    'admin' por defecto.
+    Nunca asume 'admin' por defecto. Si el rol no se puede resolver,
+    devuelve 403 explícito.
     """
     def decorator(f):
         @wraps(f)
